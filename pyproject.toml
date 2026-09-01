@@ -1,0 +1,86 @@
+# Package metadata and tooling config. The sibling repository's docs/context/packaging-handoff.md
+# owns the rules behind these choices for both packages; defer to it rather than re-deriving.
+# Values marked "frozen" feed PyPI Trusted Publishing and must not change once the pending
+# publisher is configured.
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gddkit"                              # frozen (distribution + repo name)
+dynamic = ["version"]                        # version comes from git tags via hatch-vcs
+description = "Growing degree day and phenology calculations for gridded and point temperature data"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"                        # SPDX form (PEP 639); do NOT also add a License classifier
+authors = [{ name = "Melanie Kammerer", email = "melanie@goldenrodanalytics.com" }]
+keywords = [
+  "growing-degree-days",
+  "degree-days",
+  "phenology",
+  "agriculture",
+  "entomology",
+  "climate",
+  "xarray",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Atmospheric Science",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+# Libraries constrain (floors, no ceilings) rather than pin. Add an upper bound only where a
+# break is known. Adding a third runtime dependency is a decision to raise, not to make quietly.
+dependencies = [
+  "numpy>=1.24",
+  "xarray>=2023.1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/goldenrod-analytics/gddkit"
+Issues = "https://github.com/goldenrod-analytics/gddkit/issues"
+Changelog = "https://github.com/goldenrod-analytics/gddkit/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+source = "vcs"
+# GitHub tarball/ZIP downloads carry no .git, so a non-git build would otherwise report a
+# silent 0.0.0. The +unknown local segment makes such a build obvious instead.
+fallback-version = "0.0.0+unknown"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gddkit"]
+
+# Configured explicitly rather than trusting defaults: reference-value fixtures under tests/data
+# are the likely casualty of an implicit include, and they are what make the "matches the
+# published reference" claim checkable by a reviewer.
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "README.md", "LICENSE", "CHANGELOG.md"]
+
+# Dev-only tooling. `uv sync` installs this group; it is not a runtime dependency.
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "hypothesis>=6",     # property-based invariants; see docs/requirements.md
+  "mypy>=1.11",
+  "ruff>=0.6",
+  "pre-commit>=3.5",   # runs .pre-commit-config.yaml hooks (ruff + gitleaks + client-name guard)
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["docs"]   # illustrative code in docs/*.md is not shipped code
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

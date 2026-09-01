@@ -1,0 +1,33 @@
+# Build artifacts
+dist/
+build/
+*.egg-info/
+.eggs/
+
+# Bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+.env
+
+# Local data and scratch work — never commit client data or generated grids
+data/
+scratch/
+
+# Handoff documents held outside git while their status is undecided
+docs/context/*.local.md
+
+# Local client-name list for the commit guard — must never be committed (that's the point)
+scripts/forbidden-terms.local
+
+# OS and editor cruft
+.DS_Store
+*.swp
+.idea/
+.vscode/
