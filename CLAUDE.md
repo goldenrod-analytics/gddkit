@@ -233,9 +233,11 @@ implementation is wrong or the invariant is wrong. Surface it rather than tuning
 - No client or customer names, no client-supplied data, and no outputs derived from either. Client
   names live in `scripts/forbidden-terms.local`, which is git-ignored — the list of names must not
   itself enter git, which is the whole point. Copy it from the `.example` once per clone.
-- **The repository is private today and goes public at release.** Git history written now is history
-  a stranger reads later, and there is no cleanup pass between the two. This matters from the first
-  commit.
+- **Write every commit as one a stranger will read.** This history is published eventually and
+  there is no cleanup pass before that, so nothing here depends on what the repository's visibility
+  happens to be today — the rule is the same either way, and it applies from the first commit.
+  Repository status and release timing are `docs/context/shared/packaging-handoff.md` §8's to
+  state; do not restate them here.
 
 Naming a pest and a region is fine. Alfalfa weevil in New Mexico is published science, and that
 biology drives the design. Naming the institution, the engagement, or the people paying for the work

@@ -374,10 +374,12 @@ before implementation.
 
 ## 10. Packaging And Release
 
-**Nothing is published yet.** No PyPI release until the current client
-obligations are met. The repository is private today and goes public at release,
-so the git history written now is history a stranger reads later and there is no
-cleanup pass between the two.
+**Nothing is published yet.** Repository status and release sequencing are
+`docs/context/shared/packaging-handoff.md` §8's to state, for both packages; this
+document does not restate them, so there is one copy to keep true rather than
+three. What holds regardless of that timing: this history is published
+eventually and there is no cleanup pass before it, so a commit written now is
+one a stranger reads later.
 
 Packaging is hatchling with hatch-vcs, a src layout, Apache-2.0, and — when
 publishing does begin — Trusted Publishing through OIDC rather than a stored
