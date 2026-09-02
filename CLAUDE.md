@@ -330,3 +330,44 @@ Trunk-based: feature branches and `main`.
 
 - Commit or push only when asked. If on `main`, branch first.
 - Read the boundary on repository settings above before touching anything on the remote.
+- **Pull requests are squash merged**, by convention rather than by setting — all three merge
+  methods are enabled. Each pull request becomes one commit on `main` whose message is its title
+  and body, so write descriptions accordingly; they are the permanent record.
+
+### Repository settings, for reference
+
+- **`main` is protected, with no bypass actors.** A direct push fails for everyone, admins
+  included. "Branch first" is now enforced rather than remembered.
+- **A pull request is required. Approvals are not**, deliberately: the review gate here is the
+  test-list conversation, which happens before code exists. Requiring a second human on a
+  two-person repository would block on availability rather than improve review.
+- **No required status checks**, because there are no workflows yet. Add them to the protection
+  rule when CI exists, or the rule guards less than it appears to.
+- **Branches are not required to be up to date with `main`**, so a branch created before another
+  pull request merged is not blocked. That rule costs a full cycle to discover and buys little at
+  this traffic.
+- **Unresolved review threads block merge.**
+- **Merged branches are deleted.**
+
+### Stacked pull requests still need a manual rebase
+
+Deleting merged branches means GitHub retargets a stacked pull request to `main` on its own, so it
+no longer sits pointing at a branch that is going nowhere. **That fixes noticing the problem, not
+the problem.**
+
+The upper branch still carries the lower branch's pre-squash commits, and squashing replaced those
+with a single new commit on `main`. So `git rebase main` still tries to replay content that has
+already landed and still conflicts on every commit of it.
+
+Replay only your own commits instead, naming the old base explicitly:
+
+```bash
+git fetch origin
+git rebase --onto origin/main <old-base-branch> <your-branch>
+git push --force-with-lease origin <your-branch>
+```
+
+Check the resulting diff before merging: it should list only the files your branch actually
+touched. If the lower branch's files are in it, the replay picked up commits that already landed.
+
+This is written down because it happened, merging #7 onto #6.
