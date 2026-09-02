@@ -396,6 +396,18 @@ used by a real consumer before it is frozen.
 
 ## 11. Open Questions
 
+**These are parked rather than being worked.** gddkit's design is waiting on the
+alfalfa weevil application's decision about whether to adopt the cohort
+structure at all — `goldenrod-analytics/nmsu-bloese-alfalfa-weevil-app#44`,
+where the reasoning is under review and one live alternative would model the two
+overwintering phases as two pests rather than as cohorts.
+
+That matters here because the cohort is the thing this library is built around.
+Question 1 in particular should not be settled before it: a release boundary
+drawn now would be drawn around a shape that may still change, and §4.1's "one
+engine" is the decision that makes the boundary interesting in the first place.
+Questions 2 and 5 are downstream of the same answer.
+
 1. **Does the daily layer ship separately from the engine?** The August handoff
    assumed a 0.1 of daily kernels with accumulation following at 0.2. That
    ordering predates the decision in §4.1 that there is one engine. Splitting by
