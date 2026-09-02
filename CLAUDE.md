@@ -14,10 +14,14 @@ climate data. The two never import each other; they are coupled only by a writte
 shape and metadata of the arrays that pass between them. **This library must never fetch data**, and
 `prism-climate` must never compute degree days.
 
-**Status: under design.** `docs/requirements.md` does not exist yet. When it lands it will say
-*what* the library must do; a later `docs/design.md` will say *how*. Until then, design questions go
-to the human rather than getting settled in code. When a document and the code disagree, that
-disagreement is a bug worth fixing — don't let it stand.
+**Status: under design; no code yet.** `docs/requirements.md` says *what* the library must do and
+is the document to read first; a later `docs/design.md` will say *how*. `docs/future-work.md` holds
+what was deliberately deferred, and why. Design questions not settled in those go to the human
+rather than getting settled in code. When a document and the code disagree, that disagreement is a
+bug worth fixing — don't let it stand.
+
+**The first release carries the daily methods, not the engine** (`docs/requirements.md` §10.1). That
+is a release boundary and not a code boundary: the one-engine rule below is unaffected by it.
 
 ---
 
@@ -154,18 +158,27 @@ This keeps the engine a pure function of the temperature series plus its argumen
 lets a consumer recompute a whole season from scratch after correcting a single day's weather, and
 what lets calibration run the engine hundreds of times without touching storage.
 
-### A parameter set is one object, validated together
+### Two parameter objects, bound to each other
 
-The base temperature, the optional upper threshold, the calculation method, the cutoff method, the
-biofix rule, and the per-stage requirements bind into a single value that is validated on
-construction. The pieces are not independently settable.
+One object holds what turns weather into development — base temperature, optional upper threshold,
+calculation method, cutoff method, biofix rule. A second holds what turns development into life
+stages — the per-stage requirements and the event thresholds. Neither is a bag of independently
+settable fields; each is validated on construction.
 
-The failure this prevents is real and already circulating in the published literature: someone
-accumulates heat above 50°F, compares the total against a threshold derived above 48°F, and gets a
-plausible-looking answer. Degree-day totals on different base temperatures are not comparable, and
-nothing about the wrong answer looks wrong.
+**Two rather than one, because they change for different reasons.** The first consumer separates
+them deliberately: its trend model is fit against temperature rather than degree days precisely so
+that re-tuning phenology cannot silently invalidate it. Merging them here would ask that
+application to undo a decision it made on purpose.
 
-`gddkit` defines the type and validates it. It ships no instances.
+**Bound, because the numbers are not independent.** The failure this prevents is real and already
+circulating in the published literature: someone accumulates heat above 50°F, compares the total
+against a threshold derived above 48°F, and gets a plausible-looking answer. Degree-day totals on
+different base temperatures are not comparable, and nothing about the wrong answer looks wrong. So
+the stage parameters record the version of the accumulation parameters they were derived against,
+and construction refuses a mismatched pair.
+
+`gddkit` defines both types and validates the pairing. It ships no instances. See
+`docs/requirements.md` §5.
 
 ### Units are enforced, never inferred
 

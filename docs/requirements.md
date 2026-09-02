@@ -430,6 +430,7 @@ before implementation.
 | Cutoff definitions | Horizontal, vertical, intermediate, against UC IPM | §3.2 |
 | Sine and triangle formulae | The published forms, not a blog restatement | §3.1 |
 | Reference fixtures | Published values with parameters and citation | §8 |
+| `prism-climate` attribute names | The core and pass-through names, read from that implementation rather than from its requirements document | §1, §6 |
 
 ---
 
@@ -453,34 +454,41 @@ number that moves under it is a number nobody checked.
 **Stay on 0.x longer than feels comfortable.** Every interface here should be
 used by a real consumer before it is frozen.
 
+### 10.1 The daily methods release before the engine
+
+**Decided.** The first release carries §3 — the six daily methods, the three
+cutoffs, the units and provenance contract — and not §4's accumulation and
+cohort engine. The engine follows in the next minor release.
+
+**This is a release boundary, not a code boundary, and §4.1 is untouched.**
+There is still one engine, and when it arrives it calls the same daily kernels
+this release ships. Nothing here licenses a separate accumulation shortcut; the
+rule against two implementations of the same arithmetic is not a rule about
+release ordering.
+
+Four reasons for the ordering:
+
+1. **The daily layer is decidable now and the engine is not.** The cohort shape
+   is under review in the first consumer, and a release drawn around it would be
+   drawn around something that may still change.
+2. **It is independently useful.** "Give me degree days per day for this grid,
+   by this method, with this cutoff" is a complete answer to a real question,
+   and the existing Python options are thin.
+3. **It is independently validatable.** The reference values in §9 are per
+   method. None of that work touches the engine, and none of it waits on it.
+4. **It de-risks everything around the code.** Packaging, CI, provenance, unit
+   enforcement and dispatch all get exercised by a small release before the
+   engine's much larger surface is committed to.
+
+The cost is that most callers will eventually reach this library through §4.5's
+simple entry point rather than through §3 directly, so the first release is not
+the front door. That is acceptable while the library is on 0.x, where §10 already
+says interfaces are not frozen — and it is better than freezing the front door
+before the room behind it has been agreed.
+
 ---
 
-## 11. Open Questions
-
-**These are parked rather than being worked.** gddkit's design is waiting on the
-alfalfa weevil application's decision about whether to adopt the cohort
-structure at all — `goldenrod-analytics/nmsu-bloese-alfalfa-weevil-app#44`,
-where the reasoning is under review and one live alternative would model the two
-overwintering phases as two pests rather than as cohorts.
-
-That matters here because the cohort is the thing this library is built around.
-Question 1 in particular should not be settled before it: a release boundary
-drawn now would be drawn around a shape that may still change, and §4.1's "one
-engine" is the decision that makes the boundary interesting in the first place.
-
-1. **Does the daily layer ship separately from the engine?** The August handoff
-   assumed a 0.1 of daily kernels with accumulation following at 0.2. That
-   ordering predates the decision in §4.1 that there is one engine. Splitting by
-   release is still possible and might be right — the daily methods are useful
-   alone and much easier to validate — but it is not settled, and it should not
-   be settled by inertia. **Melanie to decide.**
-2. **The data contract with `prism-climate`.** §1 now states the split as that
-   repository defines it. What remains is confirming the attribute names against
-   the implementation rather than against a document.
-
----
-
-## 12. Sources
+## 11. Sources
 
 - Baskerville & Emin. 1969. Rapid estimation of heat accumulation from maximum
   and minimum temperatures. *Ecology* 50(3): 514–517.
