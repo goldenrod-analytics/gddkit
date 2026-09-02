@@ -325,56 +325,24 @@ match last year's run" answerable by reading the file.
 
 ---
 
-## 7. Structure And Dispatch
+## 7. What The Interface Must Guarantee
 
-```
-src/gddkit/
-  __init__.py    # public API
-  _kernels.py    # the math: array-generic, elementwise
-  _cutoffs.py    # upper-threshold cutoff logic
-  _engine.py     # cohorts, stage ladder, accumulation
-  _validate.py   # argument and unit checking
-  _labeled.py    # xarray only: unit attrs, output provenance
-```
+Three properties. *How* they are arranged — module layout, routing, signatures —
+is `docs/design.md`'s.
 
-**The kernels are array-generic.** Compose them exclusively from true ufuncs —
-arithmetic operators, `maximum`, `minimum`, `clip`, `arcsin`, `sqrt` — with no
-Python branching on array values and no indexing that assumes an ndarray.
-Written that way they work unchanged on numpy arrays, dask arrays, and
-DataArrays, because both xarray and dask implement `__array_ufunc__`.
+**The same computation serves every supported input type.** A numpy array, a
+dask array and an xarray `DataArray` must all work, and a dask-backed input must
+stay lazy. One implementation covers all three; there is no per-type variant to
+keep in agreement.
 
-**What that buys, stated plainly.** A *ufunc* is a numpy function applied
-element by element under a standard protocol — `arcsin`, `maximum`, the
-arithmetic operators. NEP 13 lets another library intercept those calls, so
-`np.arcsin(some_dataarray)` returns a DataArray with its dimensions,
-coordinates and chunking intact, computed by xarray rather than by numpy, with
-this library writing nothing to arrange it. A dask-backed input stays lazy for
-the same reason. That is what lets one implementation serve all three input
-types with no wrapper and no type branch.
+**A caller cannot reach the unvalidated path by accident.** Whatever the public
+surface looks like, there must be no second door that accepts a labeled input,
+computes a plausible answer, and skips the unit checks of §6 and the provenance
+of §1. Such an answer has the right shape and dtype and the wrong number, and
+the error surfaces at the conclusion rather than at the call.
 
-**`np.where` is not a ufunc.** It dispatches through a different and less
-uniformly supported protocol. Reach for `maximum`, `minimum`, and `clip`
-instead. Where a genuine three-way select is unavoidable, use `xarray.where` in
-the labeled layer, where the input type is already known.
-
-**Do not use `apply_ufunc` for the daily methods.** It exists to bridge
-functions that are not already array-generic. An elementwise ufunc composition
-has none of those properties, so using it buys nothing and costs a second code
-path plus a hand-maintained `output_dtypes`. It *is* correct for an operation
-with a genuine core dimension — threshold-crossing detection is a reduction over
-time with no native xarray equivalent, and should use it with
-`input_core_dims=[["time"]]`. Cumulative sum should not; `DataArray.cumsum`
-handles it.
-
-**One entry point, routing on input type.** The same kernel call serves both
-paths; everything type-specific is metadata work. A separate numpy-only entry
-point would silently accept a DataArray, compute a correct-looking answer, and
-skip unit validation and provenance — same shape, same dtype, wrong number, and
-the error surfaces at the conclusion rather than at the call. The fix is to not
-offer the second door.
-
-Mixed input types raise. One ndarray and one DataArray is a caller error, not
-something to coerce.
+**Mixed input types raise.** One ndarray and one `DataArray` is a caller error,
+never something to coerce.
 
 ---
 
