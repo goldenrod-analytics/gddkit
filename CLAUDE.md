@@ -330,3 +330,32 @@ Trunk-based: feature branches and `main`.
 
 - Commit or push only when asked. If on `main`, branch first.
 - Read the boundary on repository settings above before touching anything on the remote.
+- **Pull requests are squash merged**, by convention rather than by setting — all three merge
+  methods are enabled. Each pull request becomes one commit on `main` whose message is its title
+  and body, so write descriptions accordingly; they are the permanent record.
+
+### Stacked pull requests need a manual rebase after the one below merges
+
+**Merged branches are not deleted automatically here.** One consequence is easy to miss: GitHub
+retargets a stacked pull request only when its base branch is deleted, so after the lower one
+merges, the upper one still points at a branch that is no longer going anywhere. Retarget it by
+hand.
+
+**Do not then run `git rebase main`.** The squash replaced the lower branch's commits with a single
+new one, so the upper branch's history no longer matches `main`. A plain rebase tries to replay
+commits whose content has already landed and conflicts on every one of them.
+
+Replay only your own commits instead, naming the old base explicitly:
+
+```bash
+git fetch origin
+git rebase --onto origin/main <old-base-branch> <your-branch>
+git push --force-with-lease origin <your-branch>
+gh pr edit <n> --base main
+```
+
+Check the resulting diff before merging: it should list only the files your branch actually
+touched. If the lower branch's files are in it, the replay picked up commits that already landed.
+
+This is written down because it happened — #7 was stacked on #6, and the base branch surviving the
+merge is what made it non-obvious.
