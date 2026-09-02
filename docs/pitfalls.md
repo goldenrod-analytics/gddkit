@@ -32,7 +32,7 @@ An editor on Windows can rewrite a whole file to CRLF, turning a three-line chan
 three-hundred-line diff. In `prism-climate` a two-line wording fix arrived as 354 changed lines,
 and two files added the same week went in as CRLF while the rest of the repo was LF.
 
-It matters more than usual for these repos because the history goes public unedited at release: a
+It matters more than usual for these repos because the history is published unedited eventually: a
 reviewer reading it later cannot tell a real change from a line-ending rewrite, and there is no
 cleanup pass in between. `gddkit` has no `.gitattributes` and is currently all LF — which is the
 easiest possible moment to fix it.
