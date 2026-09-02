@@ -454,36 +454,11 @@ number that moves under it is a number nobody checked.
 **Stay on 0.x longer than feels comfortable.** Every interface here should be
 used by a real consumer before it is frozen.
 
-### 10.1 One release, carrying both halves
-
-**Decided by Melanie.** The first release carries §3 and §4 together — the
-per-day degree-day calculation *and* the season accumulation with its cohort
-engine. They are not split across two releases.
-
-The August handoff assumed the opposite: a 0.1 of per-day calculation with
-accumulation following at 0.2. That ordering predates §4.1's decision that there
-is one engine and that ordinary single-cohort accumulation *is* that engine, so
-it was worth reopening rather than inheriting.
-
-**Why together.** Computing degree days for a day is not the job anyone has.
-The job is knowing where a population has got to, and that needs the season and
-the ladder as well as the day. A release with only §3 would ship the half that
-§4.5 says most callers will not call directly, and would invite reading the two
-halves as separable products when §4.1 says they are one engine. Shipping them
-together also means the interface is judged whole, by someone doing the actual
-task, which is what §10's "stay on 0.x" is waiting for.
-
-**What it costs, stated plainly.** The release now waits on the cohort question
-being settled in the first consumer, because §4 cannot be finished before its
-shape is agreed. Nothing ships in the meantime.
-
-Two things that make that cost smaller than it looks. §9's unverified items —
-the Baskerville-Emin relationship, the cutoff definitions, the published forms
-of the sine and triangle methods — block §3 as much as anything blocks §4, so a
-per-day-only release was never as unblocked as it appeared. And the packaging
-and CI risk that a small first release would have flushed out can be flushed out
-by a pre-release against the real workflow instead, without committing a public
-interface to do it.
+**Per-day calculation and season accumulation ship in one release.** They are
+not split across two, so a change that finishes one half and not the other is
+not shippable on its own. The August handoff assumed the opposite ordering; that
+predates §4.1, and §4.5 means a release without the engine would omit the
+entry point most callers use.
 
 ---
 
