@@ -18,20 +18,33 @@ population of cohorts through a stage ladder using them.
 
 It is deliberately **source-agnostic**. It takes arrays and knows nothing about
 where they came from. A separate package, `prism-climate`, fetches PRISM data;
-the two are coupled through a shared data convention — an xarray `DataArray`
-with CF-style attributes — and never through an import.
+the two are coupled through a written data contract and never through an import.
+
+**That contract has two halves, and the difference is load-bearing.** A small
+*core* — the units, the day definition, and the time axis — must be present, and
+`gddkit` reads and enforces it, because a degree-day sum computed on °F is a
+different number from one computed on °C, and a sum accumulated under a
+12Z-ending day is a different number from one under local midnight. Everything
+else is *pass-through provenance*: it travels with the data into this library's
+output and **is never interpreted**. Its absence can never make an array
+unusable, so a metadata gap upstream cannot block an analysis here.
+(`prism-climate` `docs/requirements.md` §3 owns the split.)
 
 **The line that defines the library: `gddkit` supplies mechanism, and the
 application that consumes it owns every biological number.** No base
 temperature, no threshold ladder, no cohort distribution, and no species
-parameter set ships here. This is the deliberate difference from DDRP, which
-ships a parameter catalogue and precomputed rasters. Published models appear in
-this repository only as cited test fixtures, and a fixture is not a
-recommendation.
+parameter set ships here.
+
+This is the deliberate difference from **DDRP** — Degree-Day, establishment Risk
+and Phenological event mapping, a platform from the Oregon IPM Center at Oregon
+State that produces real-time phenology maps for invasive insects. The cohort
+structure in §4 is borrowed from it. What is not borrowed is its parameter
+catalogue and its precomputed raster products: DDRP ships both, and this library
+ships neither. Published models appear here only as cited test fixtures, and a
+fixture is not a recommendation.
 
 The first consumer is the New Mexico alfalfa weevil application, but nothing
-weevil-shaped belongs in the library. The second consumer is the test that a
-plain January-first pest is not made awkward by the machinery the weevil needs.
+weevil-shaped belongs in the library.
 
 ---
 
@@ -51,6 +64,10 @@ Permanent exclusions, not "later" items.
 - **No shipped species parameters and no precomputed layers.** See §1.
 - **No runtime dependency beyond `numpy` and `xarray`.** If a third seems
   necessary, stop and raise it.
+- **No per-stage base temperatures** in the first release. Every stage shares
+  one base. The per-stage *storage* in §4.3 stays, because it costs nothing and
+  is what keeps the door open; walking through it is a redesign, recorded in
+  `docs/future-work.md`.
 - **No CLI** in the first release.
 
 ---
@@ -95,8 +112,8 @@ threshold:
 - `"vertical"` — no development above `upper`
 - `"intermediate"` — degree days above `upper` are subtracted from the total
 
-The three give materially different accumulations in a hot climate, which is
-exactly where this library will be used. Getting horizontal and vertical
+The three give materially different accumulations wherever temperatures spend
+time above the upper threshold. Getting horizontal and vertical
 backwards is an easy and consequential error, so these definitions are confirmed
 against the primary source before implementation, not asserted from a summary.
 
@@ -104,10 +121,20 @@ against the primary source before implementation, not asserted from a summary.
 
 Both occur in real gridded data and both fail quietly.
 
-- **`arcsin` domain.** Floating-point error pushes the argument marginally
-  outside `[-1, 1]` at the boundaries, giving `NaN` and a `RuntimeWarning`. Clip
-  the argument to `[-1, 1]` before the call. Clipping is also how the Python
-  branch is avoided.
+- **`arcsin` domain.** The sine methods evaluate something of the form
+  `arcsin((base − mean) / amplitude)`, whose argument is inside `[-1, 1]` only
+  when `base` falls between the day's minimum and maximum. Outside that range
+  the day is entirely above or entirely below the threshold, and floating-point
+  error at the boundaries pushes the argument marginally out, giving `NaN` and a
+  `RuntimeWarning`. **Clip the argument to `[-1, 1]` before the call.**
+
+  Clipping also avoids a branch that cannot be written. The obvious handling is
+  a test — *if `base` is between `tmin` and `tmax`, do this, else that* — but
+  `if` on an array raises, and the element-wise form needs `np.where`, which §7
+  excludes. Clipping reaches the same answer without deciding anything:
+  `arcsin` saturates at ±π/2 outside the range, which is exactly the
+  entirely-above and entirely-below cases. One expression covers all three,
+  composed only of ufuncs, allocating no mask.
 - **Zero amplitude.** When `tmax == tmin` the divisor is zero. This happens at
   flat and fill-valued cells. The correct limit is the simple-average result;
   guard the divisor and fall through to it.
@@ -161,8 +188,11 @@ Published tables are written cumulatively and converting is trivial differencing
 The reason to store per-stage anyway: **if stages ever get their own base
 temperatures, a single accumulator stops being meaningful**, because degree days
 then accrue at different rates in different stages and the boundaries cannot be
-differenced. Levi-Mourão et al. (2021) measured an egg threshold of 3–4 °C
-against 9–10 °C for later stages, so this is live rather than hypothetical.
+differenced. Levi-Mourão et al. (2021) measured an egg threshold of 3–4 °C in
+alfalfa weevil (*Hypera postica*), against the 9–10 °C usually quoted for its
+later stages — so the possibility is live rather than hypothetical. Acting on it
+is out of scope for the first release (§2); keeping the storage able to express
+it is not.
 
 The conversion is lossy in one direction only. Do not "simplify" per-stage
 requirements back into cumulative thresholds.
@@ -180,45 +210,29 @@ behaviour. A caller that supplies a distribution gets a population with
 structure. The library does not know which is more appropriate, and must not
 guess.
 
-### 4.5 The simple case gets its own front door
+### 4.5 The simple case gets its own entry point
 
-**Most callers have one cohort and should never have to say so.** Requiring
-someone who wants ordinary degree-day phenology to write "one cohort, offset
-zero, weight one" is asking them to learn a concept in order to opt out of it.
-The library supplies a plain entry point that takes temperatures, a parameter
-set, and nothing about cohorts.
+**A caller with one cohort must not have to say so.** The library supplies a
+plain entry point taking temperatures and a parameter set, with no mention of
+cohorts, because requiring "one cohort, offset zero, weight one" makes someone
+learn a concept in order to opt out of it.
 
-**This is not a second code path, and the distinction is worth stating
-precisely.** §4.1 forbids a second implementation of the same arithmetic; it
-does not forbid a narrower way of calling the one implementation. The simple
-entry point is bound by two rules:
+Four constraints on it:
 
 1. **It computes nothing.** It builds the single-cohort state, calls the engine,
-   and projects the result. Any line of arithmetic in it is the bug §4.1
-   exists to prevent.
-2. **Its output is a projection of the engine's**, and a test asserts exactly
-   that — the simple result must equal the documented projection of the full
-   result for the same inputs. If that test cannot be written, the wrapper has
-   grown behaviour and has to lose it.
-
-**What the projection is.** With one cohort the weighted stage distribution has
-all its weight in one stage per cell, so the simple entry point returns the
-stage itself, and crossing dates rather than weighted crossing distributions.
-That is the real ergonomic win — not hiding an argument, but returning a
-simpler type.
-
-**On the zero offset and §4.4.** Defaulting the initial state to age zero looks
-like the kind of default §5 warns about. It is not: zero is the absence of a
-biological claim rather than a quiet one. The full entry point still refuses to
-default it, and the documentation for the simple one says in as many words that
-it assumes every individual begins the accumulation window at zero
-physiological age — so a caller who knows that is wrong for their species can
-see it and move up.
-
-**Moving up must not be a rewrite.** The simple entry point's parameter set is
-the same object the full one takes. Going from one cohort to several means
-supplying cohort state and reading a distribution instead of a stage — not
-re-parameterising, not a different function family, and not a migration.
+   and projects the result. Arithmetic in it is the second code path §4.1
+   forbids, arriving without anyone deciding to add one.
+2. **Its output is a projection of the engine's**, asserted by a test. With one
+   cohort the weighted stage distribution has all its weight in one stage per
+   cell, so this entry point returns the stage itself and crossing dates rather
+   than distributions. If that test cannot be written, it has grown behaviour.
+3. **It takes the same parameter set objects as the full entry point.** A
+   parameter type existing only for the simple path is the same failure as
+   arithmetic in it.
+4. **It documents that it assumes zero banked age**, so a caller who knows that
+   is wrong for their species can see it. §4.4's refusal to default the initial
+   state applies to the full entry point; zero is the absence of a biological
+   claim rather than a quiet one.
 
 ### 4.6 Output is a weighted stage distribution
 
@@ -240,29 +254,38 @@ engine, not a population model, and the boundary is worth defending.
 
 ## 5. The Parameter Set
 
-**A parameter set is one object, validated together.** Base temperature, upper
-threshold, method, cutoff, biofix rule, per-stage requirements, event
-thresholds, and a source citation bind into a single validated type. Fitted
-values are unreachable except through it.
+**Two parameter objects, bound to each other.** One holds what turns weather
+into development — base temperature, upper threshold, method, cutoff, biofix
+rule. The other holds what turns development into life stages — the per-stage
+requirements, the event thresholds, and a source citation. Fitted values are
+unreachable except through them.
 
-**Why it is a type and not a catalogue.** Event thresholds mean nothing apart
-from the base temperature, method, and cutoff that produced them. Left as
-independent free parameters, someone eventually accumulates at base 50 °F and
-compares against a base-48 °F threshold, and the result looks entirely
-plausible. That exact error is already circulating in the secondary literature.
-`gddkit` supplies the type that makes the mistake hard; the consuming
-application supplies the values and the citation.
+**Two rather than one, because they change for different reasons.** The first
+consumer separates them deliberately, and its `params.py` records why: its trend
+model is fit against temperature rather than degree days *precisely so that
+re-tuning phenology cannot silently invalidate it*. Merging them here would ask
+that application to undo a decision it made on purpose.
+
+**Bound, because the numbers are not independent.** Event thresholds mean
+nothing apart from the base temperature, method and cutoff that produced them.
+Left free, someone eventually accumulates at base 50 °F and compares against a
+base-48 °F threshold, and the result looks entirely plausible — that exact error
+is already circulating in the secondary literature. So the stage parameters
+record the version of the accumulation parameters they were derived against, and
+construction refuses a mismatched pair. The safety property survives the split.
 
 **Biofix is a rule, not a date.** A fixed calendar date, an observed event, or
-completion of a preceding stage. This is not speculative generality: of four
-published models we examined, three cannot be expressed by a bare date.
+completion of a preceding stage. A bare date cannot express "first observed
+occurrence", which is a fact about the representation rather than about any
+particular species.
 
-**The accumulation window may cross the calendar boundary.** December into
-January must be expressible. This is cheap plumbing and it is necessary for any
-previous-autumn initialisation — but on its own it makes matters worse rather
-than better, because moving a single accumulator's start earlier inflates the
-total and still emits one crossing date for a population with continuous age
-structure. Necessary, nowhere near sufficient.
+**Nothing prevents an accumulation window from spanning a year boundary.** A
+window is defined by its start and end dates; if a species' window opens in
+October it runs into January, and that is ordinary rather than special. It is
+worth saying only because it is easy to build in an implicit within-one-year
+assumption. It is *not* a mechanism for previous-autumn initialisation — under
+§4.2 the banked age already summarises the previous autumn, and accumulating
+through it as well would count the same heat twice.
 
 ---
 
@@ -277,6 +300,19 @@ CF-conventional spellings case-insensitively.
 Silently mixing Celsius and Fahrenheit is the most likely way this library
 produces confidently wrong numbers in a client deliverable. It is a correctness
 feature, not a convenience.
+
+**The day definition is enforced the same way.** A sum accumulated over days
+ending at 12Z and one accumulated over days ending at local midnight are
+different numbers with nothing in the array to tell them apart — the same class
+of error as mixing degree scales, and harder to spot. So the labeled layer reads
+the day-definition attribute, raises when it is absent or when two inputs
+disagree, and records it on the output. It is never inferred and never
+defaulted.
+
+**Everything else that arrives on the input is carried, not read.** Fetch dates,
+dataset versions, content hashes and the rest travel into the output untouched
+(§1). This library never branches on them, and their absence is never an
+error.
 
 **Missing data propagates.** `NaN` in, `NaN` out. Never treat missing as zero,
 never interpolate, never fill. Gap handling belongs upstream.
@@ -306,7 +342,15 @@ arithmetic operators, `maximum`, `minimum`, `clip`, `arcsin`, `sqrt` — with no
 Python branching on array values and no indexing that assumes an ndarray.
 Written that way they work unchanged on numpy arrays, dask arrays, and
 DataArrays, because both xarray and dask implement `__array_ufunc__`.
-Dask-backed inputs stay lazy without a wrapper.
+
+**What that buys, stated plainly.** A *ufunc* is a numpy function applied
+element by element under a standard protocol — `arcsin`, `maximum`, the
+arithmetic operators. NEP 13 lets another library intercept those calls, so
+`np.arcsin(some_dataarray)` returns a DataArray with its dimensions,
+coordinates and chunking intact, computed by xarray rather than by numpy, with
+this library writing nothing to arrange it. A dask-backed input stays lazy for
+the same reason. That is what lets one implementation serve all three input
+types with no wrapper and no type branch.
 
 **`np.where` is not a ufunc.** It dispatches through a different and less
 uniformly supported protocol. Reach for `maximum`, `minimum`, and `clip`
@@ -369,17 +413,15 @@ before implementation.
 | Cutoff definitions | Horizontal, vertical, intermediate, against UC IPM | §3.2 |
 | Sine and triangle formulae | The published forms, not a blog restatement | §3.1 |
 | Reference fixtures | Published values with parameters and citation | §8 |
+| `prism-climate` attribute names | The core and pass-through names, read from that implementation rather than from its requirements document | §1, §6 |
 
 ---
 
 ## 10. Packaging And Release
 
-**Nothing is published yet.** Repository status and release sequencing are
-`docs/context/shared/packaging-handoff.md` §8's to state, for both packages; this
-document does not restate them, so there is one copy to keep true rather than
-three. What holds regardless of that timing: this history is published
-eventually and there is no cleanup pass before it, so a commit written now is
-one a stranger reads later.
+**Repository status and release timing are
+`docs/context/shared/packaging-handoff.md` §8's to state**, for both packages,
+and are not restated here.
 
 Packaging is hatchling with hatch-vcs, a src layout, Apache-2.0, and — when
 publishing does begin — Trusted Publishing through OIDC rather than a stored
@@ -392,30 +434,15 @@ number that moves under it is a number nobody checked.
 **Stay on 0.x longer than feels comfortable.** Every interface here should be
 used by a real consumer before it is frozen.
 
----
-
-## 11. Open Questions
-
-1. **Does the daily layer ship separately from the engine?** The August handoff
-   assumed a 0.1 of daily kernels with accumulation following at 0.2. That
-   ordering predates the decision in §4.1 that there is one engine. Splitting by
-   release is still possible and might be right — the daily methods are useful
-   alone and much easier to validate — but it is not settled, and it should not
-   be settled by inertia. **Melanie to decide.**
-2. **How many cohorts does the alfalfa weevil application configure for its
-   first phase?** A configuration question for the application, recorded here
-   because it determines which paths get exercised first.
-3. **Do per-stage base temperatures need implementing?** Depends on whether the
-   low egg threshold generalises. §4.3 keeps the door open at no cost; walking
-   through it is a redesign.
-4. **The data contract with `prism-climate`.** Assess from the repository rather
-   than from either handoff document.
-5. **Which other target pests need the cohort machinery?** Alfalfa weevil is the
-   only one encountered so far that does.
+**Per-day calculation and season accumulation ship in one release.** They are
+not split across two, so a change that finishes one half and not the other is
+not shippable on its own. The August handoff assumed the opposite ordering; that
+predates §4.1, and §4.5 means a release without the engine would omit the
+entry point most callers use.
 
 ---
 
-## 12. Sources
+## 11. Sources
 
 - Baskerville & Emin. 1969. Rapid estimation of heat accumulation from maximum
   and minimum temperatures. *Ecology* 50(3): 514–517.
