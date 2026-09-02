@@ -15,7 +15,7 @@ shape and metadata of the arrays that pass between them. **This library must nev
 `prism-climate` must never compute degree days.
 
 **Status: under design; no code yet.** `docs/requirements.md` says *what* the library must do and
-is the document to read first; a later `docs/design.md` will say *how*. `docs/future-work.md` holds
+is the document to read first; `docs/design.md` says *how*. `docs/future-work.md` holds
 what was deliberately deferred, and why. Design questions not settled in those go to the human
 rather than getting settled in code. When a document and the code disagree, that disagreement is a
 bug worth fixing — don't let it stand.
