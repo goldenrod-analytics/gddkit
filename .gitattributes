@@ -1,0 +1,15 @@
+# Line endings are stored as LF and checked out as LF everywhere, including Windows.
+#
+# Without this, an editor on Windows can rewrite a whole file to CRLF and turn a
+# three-line change into a three-hundred-line diff. That happened in prism-climate
+# (see docs/pitfalls.md), and it matters more than usual because this history goes
+# public unedited at release — a reviewer cannot tell a real change from a rewrite.
+#
+# Added while the repository is still entirely LF, so there is nothing to renormalise.
+* text=auto eol=lf
+
+# Binary: git must never translate these, and diffing them is noise.
+*.png binary
+*.jpg binary
+*.zip binary
+*.pdf binary
