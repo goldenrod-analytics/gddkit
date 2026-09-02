@@ -454,37 +454,36 @@ number that moves under it is a number nobody checked.
 **Stay on 0.x longer than feels comfortable.** Every interface here should be
 used by a real consumer before it is frozen.
 
-### 10.1 The daily methods release before the engine
+### 10.1 One release, carrying both halves
 
-**Decided.** The first release carries §3 — the six daily methods, the three
-cutoffs, the units and provenance contract — and not §4's accumulation and
-cohort engine. The engine follows in the next minor release.
+**Decided by Melanie.** The first release carries §3 and §4 together — the
+per-day degree-day calculation *and* the season accumulation with its cohort
+engine. They are not split across two releases.
 
-**This is a release boundary, not a code boundary, and §4.1 is untouched.**
-There is still one engine, and when it arrives it calls the same daily kernels
-this release ships. Nothing here licenses a separate accumulation shortcut; the
-rule against two implementations of the same arithmetic is not a rule about
-release ordering.
+The August handoff assumed the opposite: a 0.1 of per-day calculation with
+accumulation following at 0.2. That ordering predates §4.1's decision that there
+is one engine and that ordinary single-cohort accumulation *is* that engine, so
+it was worth reopening rather than inheriting.
 
-Four reasons for the ordering:
+**Why together.** Computing degree days for a day is not the job anyone has.
+The job is knowing where a population has got to, and that needs the season and
+the ladder as well as the day. A release with only §3 would ship the half that
+§4.5 says most callers will not call directly, and would invite reading the two
+halves as separable products when §4.1 says they are one engine. Shipping them
+together also means the interface is judged whole, by someone doing the actual
+task, which is what §10's "stay on 0.x" is waiting for.
 
-1. **The daily layer is decidable now and the engine is not.** The cohort shape
-   is under review in the first consumer, and a release drawn around it would be
-   drawn around something that may still change.
-2. **It is independently useful.** "Give me degree days per day for this grid,
-   by this method, with this cutoff" is a complete answer to a real question,
-   and the existing Python options are thin.
-3. **It is independently validatable.** The reference values in §9 are per
-   method. None of that work touches the engine, and none of it waits on it.
-4. **It de-risks everything around the code.** Packaging, CI, provenance, unit
-   enforcement and dispatch all get exercised by a small release before the
-   engine's much larger surface is committed to.
+**What it costs, stated plainly.** The release now waits on the cohort question
+being settled in the first consumer, because §4 cannot be finished before its
+shape is agreed. Nothing ships in the meantime.
 
-The cost is that most callers will eventually reach this library through §4.5's
-simple entry point rather than through §3 directly, so the first release is not
-the front door. That is acceptable while the library is on 0.x, where §10 already
-says interfaces are not frozen — and it is better than freezing the front door
-before the room behind it has been agreed.
+Two things that make that cost smaller than it looks. §9's unverified items —
+the Baskerville-Emin relationship, the cutoff definitions, the published forms
+of the sine and triangle methods — block §3 as much as anything blocks §4, so a
+per-day-only release was never as unblocked as it appeared. And the packaging
+and CI risk that a small first release would have flushed out can be flushed out
+by a pre-release against the real workflow instead, without committing a public
+interface to do it.
 
 ---
 

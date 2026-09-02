@@ -20,8 +20,9 @@ what was deliberately deferred, and why. Design questions not settled in those g
 rather than getting settled in code. When a document and the code disagree, that disagreement is a
 bug worth fixing — don't let it stand.
 
-**The first release carries the daily methods, not the engine** (`docs/requirements.md` §10.1). That
-is a release boundary and not a code boundary: the one-engine rule below is unaffected by it.
+**The first release carries per-day calculation and season accumulation together**
+(`docs/requirements.md` §10.1). They are not split across two releases, so a change that finishes
+one half and not the other does not become shippable on its own.
 
 ---
 
