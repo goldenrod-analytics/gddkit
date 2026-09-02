@@ -39,11 +39,11 @@ New-Item -ItemType Junction `
   -Target "<...>\prism-climate\docs\context\shared"
 ```
 
-## Release status, in short
+## What they say about release timing
 
-Both repositories are **private**, and stay private until the current client engagement is over —
-which comes after both packages reach a first minimal implementation. Neither package is on PyPI,
-and neither goes there before then.
+Nothing is repeated here. Repository status and release sequencing are `packaging-handoff.md` §8's
+to state, and a second copy of an answer is a second copy to go stale — which is exactly how the
+wrong answer survived in both packages' `CLAUDE.md` until somebody ran `gh repo view`.
 
-That is `packaging-handoff.md` §8, summarised here only so this file is not silent on the question
-it is most likely to be opened for. §8 is authoritative; this is not.
+If you want to know whether either repository is public, or when either package ships: read §8, and
+check the setting rather than the document.
