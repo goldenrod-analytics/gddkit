@@ -136,19 +136,74 @@ cannot mistake library code for the conventional alias in a consumer's script.
 
 ## 6. Where The Numerical Guards Live
 
-Requirements §3.3 names two degenerate cases that occur in real gridded data.
-Both are guarded inside `_kernels`, at the point of the expression rather than
-at the entry point:
+Requirements §3.3 names two degenerate cases that occur in real gridded data,
+and requires both to be handled explicitly. Both are guarded inside `_kernels`,
+at the point of the expression rather than at the entry point.
 
-- **`arcsin` domain** — clip the argument to `[-1, 1]` before the call.
-- **Zero amplitude** — guard the divisor and fall through to the simple-average
-  result, which is the correct limit.
+That placement is a decision with a reason, and the reason is the same one
+behind §2's ufunc rule. They are not two rules that happen to sit near each
+other.
 
-Guarding at the expression is what keeps the kernels branch-free and therefore
-array-generic. Guarding at the entry point would need to know which elements are
-degenerate, which is a mask, which is `np.where`.
+### 6.1 Clipping is not a defence against `NaN`; it is what removes a branch
 
-Neither warning is suppressed anywhere.
+Consider what the `arcsin` case actually is. The sine methods evaluate something
+of the form `arcsin((base − mean) / amplitude)`, and there are three situations:
+the base falls between the day's minimum and maximum, the whole day is above the
+base, or the whole day is below it. That is a **three-way select** — exactly the
+construct §2 says cannot be written, because `if` on an array raises and the
+elementwise substitute is `np.where`.
+
+Clipping the argument to `[-1, 1]` dissolves the select rather than working
+around it. Outside that interval `arcsin` saturates at ±π/2, and **those two
+saturation values are the entirely-above and entirely-below answers.** Drive the
+argument to +1 and the computed above-threshold portion of the day goes to zero;
+drive it to −1 and the result is the whole day's excess over the base. One
+expression covers all three situations, composed only of ufuncs, allocating no
+mask.
+
+Requirements §3.3 presents clipping as handling a floating-point edge, which it
+also does — rounding pushes the argument marginally out of range at the
+boundaries. But that is the smaller half. The larger half is that clipping is
+how a three-way branch becomes one arithmetic expression, and therefore how the
+guarantee in requirements §7 survives contact with a formula that wants a
+conditional.
+
+The zero-amplitude case has the same shape. When `tmax == tmin` the divisor
+vanishes; guarding it and falling through to the simple-average result — the
+correct limit — keeps one expression where a test for "is this day flat" would
+have needed a mask.
+
+### 6.2 Why the guards cannot move to validation
+
+The tidying instinct is to check inputs up front: find the degenerate cells,
+handle them separately, leave the math clean. **That cannot work here.**
+
+Identifying which cells are degenerate produces a boolean mask. Applying
+different treatment per cell is `np.where`. So guarding at the entry point
+reintroduces precisely the construct that costs the array-generic property in
+§2 — it does not remove the problem, it relocates it somewhere the loss is
+harder to see. The guard belongs inside the arithmetic because it *is* the
+arithmetic.
+
+This is the realistic future failure, so it is worth naming: someone tidies the
+kernels, moves the guards into `_validate`, every test still passes on numpy
+fixtures, and dask laziness or xarray passthrough breaks quietly. Tests over
+numpy arrays cannot catch it, because on numpy the two arrangements agree.
+
+It also explains a rule in `CLAUDE.md` that otherwise reads as fussiness — *do
+not suppress numerical warnings; fix them at the source.* There is no other
+place to fix them.
+
+### 6.3 What still needs checking against a source
+
+The argument above reasons from the *shape* of the sine formula rather than from
+a published statement of it. That the saturation values coincide with the
+entirely-above and entirely-below cases is exactly the sort of claim
+requirements §9 says must be confirmed against the primary source before
+implementation.
+
+It is a strong argument for this design. It is not a substitute for reading
+Baskerville & Emin and the UC IPM definitions.
 
 ---
 
