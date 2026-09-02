@@ -210,46 +210,29 @@ behaviour. A caller that supplies a distribution gets a population with
 structure. The library does not know which is more appropriate, and must not
 guess.
 
-### 4.5 The simple case gets its own front door
+### 4.5 The simple case gets its own entry point
 
-**Many callers have one cohort and should not have to say so.** Requiring
-someone who wants ordinary degree-day phenology to write "one cohort, offset
-zero, weight one" is asking them to learn a concept in order to opt out of it.
-The library supplies a plain entry point that takes temperatures, a parameter
-set, and nothing about cohorts.
+**A caller with one cohort must not have to say so.** The library supplies a
+plain entry point taking temperatures and a parameter set, with no mention of
+cohorts, because requiring "one cohort, offset zero, weight one" makes someone
+learn a concept in order to opt out of it.
 
-**This is not a second code path, and the distinction is worth stating
-precisely.** §4.1 forbids a second implementation of the same arithmetic; it
-does not forbid a narrower way of calling the one implementation. The simple
-entry point is bound by two rules:
+Four constraints on it:
 
 1. **It computes nothing.** It builds the single-cohort state, calls the engine,
-   and projects the result. Any line of arithmetic in it is the bug §4.1
-   exists to prevent.
-2. **Its output is a projection of the engine's**, and a test asserts exactly
-   that — the simple result must equal the documented projection of the full
-   result for the same inputs. If that test cannot be written, the wrapper has
-   grown behaviour and has to lose it.
-
-**What the projection is.** With one cohort the weighted stage distribution has
-all its weight in one stage per cell, so the simple entry point returns the
-stage itself, and crossing dates rather than weighted crossing distributions.
-That is the real ergonomic win — not hiding an argument, but returning a
-simpler type.
-
-**On the zero offset and §4.4.** Defaulting the initial state to age zero looks
-like the kind of default §5 warns about. It is not: zero is the absence of a
-biological claim rather than a quiet one. The full entry point still refuses to
-default it, and the documentation for the simple one says in as many words that
-it assumes every individual begins the accumulation window at zero
-physiological age — so a caller who knows that is wrong for their species can
-see it and move up.
-
-**The simple entry point takes the same parameter set object as the full one.**
-Not because callers often move between them — going from one cohort to several
-is mostly the work of deriving the distribution, not of changing the call — but
-because a parameter type that exists only for the simple path is how a second
-code path arrives without anyone deciding to add one.
+   and projects the result. Arithmetic in it is the second code path §4.1
+   forbids, arriving without anyone deciding to add one.
+2. **Its output is a projection of the engine's**, asserted by a test. With one
+   cohort the weighted stage distribution has all its weight in one stage per
+   cell, so this entry point returns the stage itself and crossing dates rather
+   than distributions. If that test cannot be written, it has grown behaviour.
+3. **It takes the same parameter set objects as the full entry point.** A
+   parameter type existing only for the simple path is the same failure as
+   arithmetic in it.
+4. **It documents that it assumes zero banked age**, so a caller who knows that
+   is wrong for their species can see it. §4.4's refusal to default the initial
+   state applies to the full entry point; zero is the absence of a biological
+   claim rather than a quiet one.
 
 ### 4.6 Output is a weighted stage distribution
 
@@ -436,12 +419,9 @@ before implementation.
 
 ## 10. Packaging And Release
 
-**Nothing is published yet.** Repository status and release sequencing are
-`docs/context/shared/packaging-handoff.md` §8's to state, for both packages; this
-document does not restate them, so there is one copy to keep true rather than
-three. What holds regardless of that timing: this history is published
-eventually and there is no cleanup pass before it, so a commit written now is
-one a stranger reads later.
+**Repository status and release timing are
+`docs/context/shared/packaging-handoff.md` §8's to state**, for both packages,
+and are not restated here.
 
 Packaging is hatchling with hatch-vcs, a src layout, Apache-2.0, and — when
 publishing does begin — Trusted Publishing through OIDC rather than a stored
