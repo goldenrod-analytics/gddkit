@@ -334,6 +334,15 @@ Trunk-based: feature branches and `main`.
   methods are enabled. Each pull request becomes one commit on `main` whose message is its title
   and body, so write descriptions accordingly; they are the permanent record.
 
+### `main` is not protected, so the discipline is the only guard
+
+Nothing on the remote rejects a direct push to `main`, and there is no CI to gate a merge. That
+makes "branch first" a rule you keep rather than one the remote keeps for you, and a mistake here
+lands in history that is published eventually with nothing between it and the world.
+
+Two habits follow. Check what branch you are on before pushing, every time. And when a push
+succeeds unexpectedly easily, check where it went before doing anything else.
+
 ### Stacked pull requests need a manual rebase after the one below merges
 
 **Merged branches are not deleted automatically here.** One consequence is easy to miss: GitHub
