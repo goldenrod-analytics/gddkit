@@ -305,7 +305,7 @@ documents saying it would be, while its sibling was private.
   **The `isinstance` check answers in one direction only.** True proves a function is safe. False
   proves nothing — `np.cumsum` is not a universal function and behaves perfectly well. The rule
   that actually holds is the test: pass a dask-backed labeled input to every public function and
-  assert the output is still dask-backed and still carries its attributes (`design.md` §10.2).
+  assert the output is still dask-backed and still carries its attributes (`design.md` §11.2).
 - **Keep the labeled layer thin.** Reading and validating the `units` attribute and attaching
   provenance attributes are `xarray`-specific and live in one module. That module does not
   re-implement or wrap the math.

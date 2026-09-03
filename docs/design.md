@@ -2,7 +2,7 @@
 
 **Status:** Written against decisions taken in review on 2026-09-02 and 2026-09-03. The daily
 calculation, the engine, accumulation, the output contract and the error taxonomy are settled.
-Seven decisions remain open, listed in §12 and marked **OPEN** where they appear, so silence is
+Six decisions remain open, listed in §13 and marked **OPEN** where they appear, so silence is
 never mistaken for agreement.
 
 **What this document is.** `requirements.md` says what the library must do and why. This says
@@ -24,18 +24,20 @@ array, a chunked array, and a labelled array. The second reads and writes the at
 coordinates that only a labelled array has.
 
 ```
-  daily_gdd(...) / accumulate(...) / stages(...) / crossings(...)   ← public API (__init__)
+  daily_gdd(...)  accumulate(...)  stages(...)              ← public API (__init__)
+  crossings(...)  event_crossings(...)  resolve_biofix(...)
         │
         ▼
   route on input type ─── labelled? ──yes──▶ _labeled: read units and day definition,
-        │                                              refuse a bad time axis
-        │  no                                          (and, on the way out, build the
-        ▼                                               output's metadata from scratch)
-  _validate: arguments, parameter pairing, cohort state
+        │                                              refuse a bad time axis, turn a
+        │  no                                          calendar date into a position
+        ▼                                              (and, on the way out, build the
+  _validate: arguments, parameter pairing, cohort state   output's metadata from scratch)
         │
         ▼
   _kernels   per-day degree days, composed only of universal functions   [pure]
   _cutoffs   what happens above the upper threshold                      [pure]
+  _biofix    what a biofix rule means, and where it lands                [pure]
   _engine    accumulate, place cohorts on the ladder, find crossings     [pure]
         │
         ▼
@@ -53,8 +55,10 @@ gone wrong.
 | `_cutoffs` | pure | upper-threshold behaviour |
 | `_engine` | pure | accumulation, the stage ladder, cohorts, crossings |
 | `_params` | pure | the two parameter objects and the check that binds them |
+| `_biofix` | pure | the biofix rule types, and resolving one to a position |
 | `_validate` | pure | argument and state checking that needs no labels |
 | `_labeled` | labelled | attributes, coordinates, the time axis; no arithmetic |
+| `_errors` | pure | the exception hierarchy and the warnings, imported by everything |
 | `py.typed` | — | the marker that makes the annotations reach a consumer |
 
 Everything except `__init__` is private. Requirements keeps the library on 0.x until a real
@@ -86,7 +90,7 @@ array. That is the whole mechanism behind supporting three input types with one 
 **What it does not do.** It does not know what an attribute is, never looks at a date, and
 decides nothing about missing values beyond letting them propagate.
 
-**How it is tested.** Property-based invariants, the four-form input matrix (§10.2), and
+**How it is tested.** Property-based invariants, the four-form input matrix (§11.2), and
 published reference values where they exist.
 
 ### `_cutoffs.py` — above the upper threshold (pure)
@@ -109,13 +113,25 @@ day each boundary is crossed.
 **What it does not do.** It does not step day by day (§5.1), hold per-cohort state, know a
 calendar date, or change a cohort's weight.
 
-**How it is tested.** Against a deliberately naive stepping loop kept in the test suite (§10.3),
+**How it is tested.** Against a deliberately naive stepping loop kept in the test suite (§11.4),
 plus properties that hold for any input.
 
 ### `_params.py` — the two parameter objects (pure)
 
 **Job.** Define the accumulation parameters and the stage parameters, validate each, and refuse
 a mismatched pair (§8).
+
+### `_biofix.py` — the biofix rule (pure)
+
+**Job.** Define the rule kinds, validate them, and turn a resolved position into the form
+accumulation takes (§6.6).
+
+**What it does not do.** It touches no values, reads no dates, and cannot reach the kernels. A
+calendar date becomes a position in `_labeled`, which owns the time axis; what arrives here is
+already a position.
+
+**How it is tested.** Each rule kind resolved against a known axis, and the two refusals — a rule
+needing an observation that was not supplied, and a position outside the axis.
 
 ### `_validate.py` — checking that needs no labels (pure)
 
@@ -124,11 +140,20 @@ a mismatched pair (§8).
 **What it does not do.** It does not touch the numerical guards, which live inside the arithmetic
 and cannot move here without costing the property in §4.1 — see §4.4.
 
+### `_errors.py` — the exception hierarchy (pure)
+
+**Job.** Hold the exception hierarchy and the two warnings, and nothing else (§10). It imports
+nothing of ours, so every other module can import it without a cycle.
+
+**What it does not do.** It raises nothing itself, and it holds no logic deciding which error
+applies — that belongs where the failure is detected, next to what it saw.
+
 ### `_labeled.py` — everything label-specific
 
-**Job.** On the way in: read and validate `units` and the day definition, and refuse a time axis
-that is not consecutive daily dates. On the way out: build the output's metadata from scratch and
-attach whatever the caller asked to carry.
+**Job.** On the way in: read and validate `units` and the day definition, refuse a time axis that
+is not consecutive daily dates, and turn a calendar date into a position on that axis — which is
+what resolving a biofix needs and what a plain array cannot offer, having no dates (§6.6). On the
+way out: build the output's metadata from scratch and attach whatever the caller asked to carry.
 
 **What it does not do.** No arithmetic, and it never re-implements or wraps a kernel.
 
@@ -139,19 +164,51 @@ library code for the conventional alias in a consumer's script.
 
 ## 3. The public surface
 
-Four entry points, each returning the type it was given.
+Six entry points, each returning the type it was given.
 
 ```python
 daily_gdd(tmin, tmax, *, params, tmin_next=None, carry_attrs=None, input_id=None)
-accumulate(daily, *, carry_attrs=None, input_id=None)
+accumulate(daily, *, params, start=None, carry_attrs=None, input_id=None)
 stages(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
 crossings(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
+event_crossings(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
+resolve_biofix(params, *, time, observed=None)
 ```
 
-**One door per job, and no second door to the unchecked path.** A separate plain-array function
-would silently accept a labelled array, compute a correct-looking answer, and skip the unit
-checks and the metadata — same shape, same dtype, wrong number, with the error surfacing at the
-conclusion rather than at the call. Routing on input type inside one function is the fix.
+**`accumulate` takes the accumulation parameters, and would need them with no biofix in the
+design at all.** The output contract has an accumulated array carrying the method, the base, the
+thresholds and the cutoff (§7.4). With nothing passed, the only place those could come from is the
+daily array's own attributes — which is inheriting, and the metadata rule forbids exactly that
+(§9.1). The signature was wrong before the biofix work and is corrected here on its own merits.
+
+**`resolve_biofix` returns a position, and the type follows the input.** A labelled time axis
+gives back a date; a plain array has no dates, only integer positions, so it gives back an index.
+That is the rule every other entry point follows, and it falls on the seam the whole library is
+built along: the arithmetic of a rule knows nothing about labels, and only turning a date into a
+position needs them (§6.6).
+
+**Two of those six are one computation.** Both resolve their argument to a list
+of named positions on the development axis and hand it to the same engine reduction; a stage
+boundary and an event threshold are the same kind of thing to the code that finds them. They are
+separate functions because the two answers carry different guarantees — see §7.3 — not because
+they are computed differently.
+
+The caller reaches both through the same prefix, `daily_gdd` then `accumulate`, so the expensive
+half of the work is done once and held by the caller before either is called. What repeats is the
+reduction over time, which is the cheaper half. A caller who wants both from a chunked input
+should evaluate the cumulative array once first; the note on chunking (§6.5) is where that advice
+lives, and this library still never rechunks on anyone's behalf.
+
+**One public function per job, with no unchecked variant beside it.** The tempting extra is a
+second entry point for callers who have plain arrays and no labels to validate. It would accept a
+labelled array too, because the arithmetic underneath does not care what it is given, and it would
+return the right shape and the right dtype — having checked no units, since that check lives only
+on the labelled path, and constructed no metadata, so the answer inherits `units: "degC"` and
+claims to be a temperature (§9.1). A wrong number that looks entirely correct, found when somebody
+questions a predicted date rather than when the call was made.
+
+So there is one function per job and it routes on what it was given. A caller who wants the
+arithmetic without the checks reaches into `_kernels` and owns the consequences (§1).
 
 **Mixed input types raise** before any computation. One plain array and one labelled array is a
 caller error, never something to coerce.
@@ -167,6 +224,24 @@ it.
 returning a union gives every consumer a union return, and strict type checking then forces a
 cast at every call site — which makes shipping types nearly worthless. Three declarations over
 one implementation.
+
+**`time` is the only input dimension this library names.** Every other one is carried through
+untouched: the arithmetic is elementwise, so a dimension comes out with the shape it went in with,
+and no code here mentions `y`, `x`, `point` or `member` or asks how many of them there are. A grid,
+one point, fifty points and an ensemble take the same path, because nothing was written that could
+tell them apart.
+
+`time` is named only where an operation genuinely runs along it — the cumulative sum (§6.1), the
+check that the dates are consecutive and daily (§6.3), the reduction that finds a crossing (§4.2),
+and the following day's minimum that the double-curve methods read (§4.3).
+
+That is worth stating as a rule because `pitfalls.md` predicts the opposite failure and is right
+to. The sibling package returns one shape for a single extracted point and another for several, so
+a consumer that branches on how many points it happened to ask for is a branch waiting to be
+written, landing in the path nobody exercises. Naming only `time` means it never gets written here.
+
+**The dimensions this library adds are its own to name.** An output may carry a boundary, stage or
+cohort axis that no input had (§7), and those are named here because this library created them.
 
 ---
 
@@ -187,7 +262,7 @@ acceptable second choice because all three types provide it. Measurements in A.1
 
 **Being a universal function is a one-way test.** `isinstance(np.f, np.ufunc)` returning true
 proves `f` is safe. Returning false proves nothing — `np.cumsum` is not one and behaves perfectly
-well. So the check clears the easy cases and the test in §10.2 answers for everything else.
+well. So the check clears the easy cases and the test in §11.2 answers for everything else.
 
 ### 4.2 `apply_ufunc` is the wrong tool for the per-day methods
 
@@ -299,11 +374,11 @@ boundary is the same question as asking whether `total` has passed `boundary −
 second never copies the cumulative array. The first allocates one copy per cohort, which at
 production extent is a memory fault rather than an inefficiency (A.4).
 
-**That optimisation never surfaces.** A stage boundary is a fixed biological quantity, and the way
-a caller thinks about it — *has this cohort's accumulated heat plus its offset passed 150?* — is
-the correct way to think about it. The library takes **one stage ladder**, never a per-cohort
-variant of it: asking a caller for shifted copies would expose an optimisation as a modelling
-concept and break the property that a parameter set is what a citation attaches to.
+**The caller never sees that optimisation.** A stage boundary is a fixed biological quantity, and
+the way a caller thinks about it — *has this cohort's accumulated heat plus its offset passed
+150?* — is the correct way to think about it. The library takes **one stage ladder**, never a
+per-cohort variant of it: asking a caller for shifted copies would expose an optimisation as a
+modelling concept and break the property that a parameter set is what a citation attaches to.
 
 ### 5.2 What would break this
 
@@ -321,10 +396,12 @@ The concept a caller sees is what requirements says — stage, banked age, weigh
 parallel one-dimensional arrays of offsets and weights, because the engine stays vectorised that
 way and a list of objects would not.
 
-**The reduction is faithful on the interior of a stage and normalises a boundary state to the
-later stage.** It is not reversible in general: `(stage 2, age 10)` and `(stage 3, age 0)` give
-the same offset and cannot be told apart. A caller who supplies a banked age at or beyond its own
-stage's requirement is therefore **refused at construction** rather than silently renormalised.
+**Turning a stage and a banked age into a single offset loses nothing while a cohort is partway
+through its stage.** A cohort sitting exactly on a boundary is the exception: a banked age equal to
+stage 2's own requirement puts it at the same offset as a fresh arrival in stage 3, and after the
+conversion nothing can tell the two apart — both read as stage 3. So a caller who supplies a banked
+age at or beyond its own stage's requirement is **refused at construction** rather than silently
+renormalised.
 Requirements permits such a state, and quietly moving somebody's field observation to a different
 stage is the kind of thing discovered a season later.
 
@@ -351,11 +428,19 @@ comparison, on an array the caller already asked for. **The message reports what
 does not name a cause** — that a cohort advanced three stages between two given days, and how
 short the shortest stage is relative to the largest daily value. Not that the ladder is wrong.
 
-**OPEN (§12.1): does a cohort exactly at a boundary count as having crossed it?** Requirements
-says a cohort advances when its age *exceeds* the requirement, which is strict. The first
-consumer's code says the opposite in as many words. The difference is a whole stage for any cell
-landing exactly on a boundary, and no test between two of our own implementations can settle it,
-because both inherit whichever operator the author picked.
+**A cohort exactly on a boundary has crossed it.** The comparison is `>=`, settled 2026-09-03 by
+reading DDRP rather than by choosing: it compares `DDaccum >= ls_dd` in both published versions,
+while the comment two lines above that line says "is accumulation > Lifestage requirement". The
+strict-against-inclusive disagreement this repository had between its requirements and its first
+consumer exists inside the reference implementation too, in adjacent lines, and the published paper
+never states the condition at all. So the strict reading was loose English rather than a convention
+anybody settled. Requirements §4.3 carries the decision and the rest of the reasoning.
+
+**DDRP advances at most one stage per day**, because its `progress` term is zero or one. Ours can
+advance several and warns instead. That is a real difference rather than a bug in either: theirs
+falls out of stepping day by day, and a cell with a short stage and a hot day catches up later.
+Expect the two to diverge on a ladder finer than the daily resolution of the weather, and do not
+read that divergence as our error when comparing against published DDRP output.
 
 ### 5.5 Several generations are several sets of stages
 
@@ -377,9 +462,10 @@ run that matters, and would be filtered out before the one time it was right.
 ### 5.6 Missing values through the engine
 
 A missing value propagates through arithmetic and **stops at the ladder**, because the ladder asks
-a question rather than computing something. A missing value compares false against every boundary
-— and false against every boundary in the other direction too, which is the tell: no real number
-is neither above nor below a threshold. A boolean has no missing value, so counting boundaries
+a question rather than computing something. A missing value compares false against every boundary,
+and reversing the comparison does not help: `missing >= 150` is false, and so is `missing < 150`.
+For a real number exactly one of those is true, so a false here does not mean "below the
+boundary" — it means "no answer". A boolean cannot carry that distinction, so counting boundaries
 passed returns zero, a perfectly valid stage index, and the cell arrives as the first stage. A
 masked cell is reported as the first life stage, confidently.
 
@@ -392,8 +478,21 @@ stage = sum((total >= b).astype(float) for b in boundaries) + (total - total)
 #   repaired  [0.0, missing, 3.0]      ← absent stays absent
 ```
 
-Adding `total - total` puts the missing value back by arithmetic, which is the only operation that
-carries one.
+`total - total` is zero wherever the total is a real number and missing wherever it is not, so
+adding it leaves every real answer alone and turns each masked cell back into a missing value.
+Arithmetic is the only kind of operation that carries a missing value through, and the comparison
+above discarded it by returning a boolean. `np.where` would do the same job and is excluded by
+§4.1.
+
+**The cell comes back missing, not held at its last known stage.** Carrying a stage forward would
+be a fill, which requirements refuses, and it would keep asserting a stage for months on the
+strength of no data.
+
+**This is a NumPy problem rather than a phenology problem, which is why a reader coming from DDRP
+will not expect it.** R's missing value propagates through a comparison — `NA >= x` is `NA`, not
+`FALSE` — so DDRP gets this behaviour from the language and has no repair to notice. Anyone who
+reads that code and concludes the term above is unnecessary has read a true fact about a different
+language.
 
 This is needed at exactly one place in the pipeline — where floats being added become integers
 being counted — and everywhere else propagation is free. **Any operation added later that tests a
@@ -481,6 +580,51 @@ the time axis, taking whatever observation the rule needs and raising when the r
 none was supplied. **The resolver is not a computation path**: it returns a position and cannot
 reach the kernels.
 
+**What each kind of rule needs.** A fixed calendar date needs only the time axis, so it resolves
+with nothing else supplied. An observed event needs the caller to hand over the observation, and
+the resolver refuses when one is required and absent. Completion of a preceding stage mostly
+dissolves: under one base temperature and one ladder laid end to end it is a boundary the cohort
+crosses rather than a new anchor, because the heat before it is exactly what carried the cohort
+there. It stays a real anchor only when the preceding stage is not in the ladder at all, and then
+the caller runs the engine once and hands a crossing date back in as the biofix of a second run.
+That is composition a caller can already do, so the resolver takes such a value rather than
+computing it.
+
+**Accumulation begins at the biofix by starting there, not by zeroing what came before.**
+`accumulate` takes a `start` and slices to it internally, so the result begins at the biofix and
+the earlier days are absent from the answer. That is the correct reading rather than a
+convenience: a day before the season was anchored is not a day on which no heat accumulated, it is
+a day the model does not describe. Calling it zero would put a flat run at the head of every
+cumulative curve that a reader has to know to ignore, and calling it missing would say the value
+could not be computed, which is untrue in a different direction.
+
+**The numbers are identical to the caller slicing the array first**, which is what makes this an
+argument worth having rather than a matter of taste. What it adds is a guard: `accumulate` holds
+the accumulation parameters, so it can see a biofix rule arrive with no `start` and refuse. Under
+caller-side slicing nothing can — a caller who forgets to resolve accumulates from whatever day
+their array happens to begin, and that is a wrong answer with nothing about it to notice. No
+exception, no missing values, no change of shape, only a predicted date that comes out early.
+
+**A caller who means the whole array says so explicitly.** Omitting `start` is not how to ask for
+that; it is how the guard knows the caller has not considered it. The discipline is the one the
+carried-attribute argument already uses, where leaving an argument out and passing an explicit
+"none" are answers to different questions (§9.2).
+
+**One position for the whole array**, not one per cell. A grid anchored by observation would want
+a start per cell, and `future-work.md` records why that is deferred: with a per-cell start the
+library cannot slice, so it would accumulate from the array's first day and subtract each cell's
+total at its own start — arithmetic the engine already does for cohorts — and the subtraction
+leaves a negative run before each cell's season. Negative sits below every boundary, so such a
+cell reports the first life stage for the weeks before it began, which is §5.6's failure by
+another route. What has to be decided there is what a cell reports before its own season starts,
+not how to compute it.
+
+**Where the pieces live.** The rule kinds and their validation are a module of their own,
+`_biofix`, which touches no values. Turning a calendar date into a position is in `_labeled`,
+because that module owns the time axis and already refuses one that is not consecutive daily
+dates; a plain array has no dates to turn, only positions. `resolve_biofix` is the public door
+(§3), and the resolver still cannot reach the kernels.
+
 ---
 
 ## 7. Outputs
@@ -495,8 +639,9 @@ dense case is expensive rather than unavailable, which keeps requirements' prima
 
 | output | shape | notes |
 | --- | --- | --- |
-| stage index | dense over time | meaningful for one cohort; §12.2 covers how it says "unknown" |
+| stage index | dense over time | meaningful for one cohort; §13.1 covers how it says "unknown" |
 | crossing time per boundary | reduced over time | the phenology question people actually ask |
+| crossing time per event | reduced over time | the same reduction over a different list of positions |
 | weighted stage distribution | derived, at whichever times are asked for | requirements' primary output |
 
 ### 7.2 Crossing times have three answers, not two
@@ -513,18 +658,44 @@ No sentinel integer, and never the final day standing in for anything.
 let the shape of an answer depend on how many things were requested, because the single-item
 branch is the one nobody exercises.
 
-### 7.3 The output contract, in code
+### 7.3 Event crossings are a separate answer, not a separate computation
+
+A stage boundary and an event are the same thing to the engine: a named position, and the first
+day a cell's total passed it. They come back as two outputs anyway, because the two carry
+different guarantees and merging them would destroy one.
+
+**Stage boundaries are ordered and complete.** They partition the axis, every position falls in
+exactly one stage, and the crossing dates are monotone — boundary three is reached no later than
+boundary four. The obvious thing to do with that is difference consecutive dates to get how long
+each stage lasted, and it is always valid.
+
+**Events are neither.** Several can sit inside one stage, they interleave arbitrarily, and nothing
+orders them. Difference a merged axis without filtering and the result looks like stage durations
+and is not — an invariant that stopped being a property of the array and became a property of a
+subset the array does not mark. That breaks quietly rather than failing, which is the shape
+`pitfalls.md` keeps recording.
+
+A merged axis would also make names the identity across two lists that different sources wrote, so
+a ladder naming a stage "adult" and an event set naming an event "adult" would collide. Kept
+apart, that costs nothing.
+
+**Both outputs always exist**, with an empty axis when a parameter set defines no events. An
+output that disappears when nothing was asked for is a shape that depends on how many things were
+requested, which §7.2 already refuses.
+
+### 7.4 The output contract, in code
 
 Descriptive metadata is **constructed, never inherited** (§9.1). Source provenance is carried only
 if the caller asks (§9.2).
 
 | output | what it is | `units` | also carries |
 | --- | --- | --- | --- |
-| daily degree days | a temperature excess over one day | §12.3 | method, base, base units, upper, cutoff |
+| daily degree days | a temperature excess over one day | §13.2 | method, base, base units, upper, cutoff |
 | accumulated degree days | the same, summed | the same as daily — summing does not change what the numbers are | plus the accumulation start |
 | stage index | which stage a cell is in | none; a category, not a measurement | the stage names, and what any reserved value means |
 | weighted distribution | a fraction of the population | `"1"` | the stage each entry refers to |
-| crossing time | a date | none; a date carries its own | the boundary each entry refers to |
+| stage crossing time | a date | none; a date carries its own | the boundary each entry refers to |
+| event crossing time | a date | the same | the event each entry refers to, and the stage it is anchored in |
 
 Every output also carries the package version, the caller's `input_id` verbatim, and the time span
 and day count of the input.
@@ -570,6 +741,39 @@ Design decisions this needs:
   pair. Two failures, two exception types.
 - **Ladder rules from §5.4 are enforced here**: every requirement greater than zero, and one more
   stage name than requirements.
+
+**An event threshold is anchored to a stage, never stored as an absolute total.** It is a name,
+the stage it falls in, and the degree days into that stage — "hatch, 220 into egg". Published
+models express events three ways and DDRP's parameter files use two of them in one file, so all
+three are accepted at construction and converted immediately: an amount into a stage is stored as
+given, a fraction of a stage is multiplied by that stage's requirement, and a cumulative total
+from the biofix has the preceding boundary subtracted. A cumulative total landing exactly on a
+boundary is **refused**, for the reason §5.3 refuses the matching cohort state — it belongs to two
+stages and choosing one silently moves somebody's number.
+
+**Anchored rather than absolute, because an absolute total drifts when the ladder is edited.**
+Correct an earlier stage's requirement and every absolute event after it silently changes which
+stage it falls in, so "egg hatch" leaves the egg stage with nobody touching it. This is the
+argument requirements §4.3 already makes for storing per-stage requirements rather than cumulative
+thresholds, applied to events: the conversion is lossy in one direction only, so store the
+direction that survives.
+
+**Subdividing the ladder remains legitimate and is not the same thing.** A practitioner can split
+a 240 degree-day egg stage into rungs of 220 and 20 and read the event off the stage boundary, and
+entomologists do. That is the right choice when the event genuinely splits the stage and comes
+from the same source as the requirements. It is the wrong one otherwise, for three reasons:
+it edits a cited parameter set, so the result matches neither source; it makes the caller maintain
+20 as a remainder by hand, with nothing checking that the parts still sum to the published
+duration; and it only works for events that partition. Three events inside the adult stage become
+four fragments named adult-1 to adult-4, and "is this cell an adult" stops being answerable.
+
+**The two forms must agree numerically**, which is a test rather than a hope (§11.1).
+
+**Event rules, checked at construction**: the offset is greater than zero and no greater than its
+stage's requirement, since zero is the boundary already reported and more than the requirement
+means the event is really in a later stage; the final stage absorbs and has no requirement, so any
+positive offset is allowed there; and names are unique within the event list. A name shared with a
+stage is harmless, because the two never share an axis (§7.3).
 
 The library defines both types and validates the pairing. **It ships no instances**, and
 documentation examples use deliberately generic numbers, because a copy-pasteable parameter set is
@@ -638,7 +842,7 @@ is the discipline `pitfalls.md` demands of return values, applied to an argument
 caller a way to be quiet that is a recorded decision in their own code rather than a suppressed
 warning.
 
-**OPEN (§12.4):** the argument name — not `keep_attrs`, which xarray already uses for something
+**OPEN (§13.3):** the argument name — not `keep_attrs`, which xarray already uses for something
 else — and whether an explicit empty list is silent.
 
 ### 9.3 No per-date provenance
@@ -683,7 +887,7 @@ Everything else that arrives is neither read nor required. Three of the sibling 
 provenance fields are **omitted** when its metadata service is unreachable at fetch time, so the
 absence of pass-through provenance can never make an array unusable.
 
-**OPEN (§12.5): the day-definition attribute name.** The sibling package stamps
+**OPEN (§13.4): the day-definition attribute name.** The sibling package stamps
 `prism_day_definition` and has deliberately not renamed it. Reading a source-prefixed name for a
 field requirements calls generic is source-specific code. The recommendation is to read a neutral
 `day_definition` when present and fall back to the prefixed name as a documented temporary bridge,
@@ -691,17 +895,99 @@ with the neutral name added next door.
 
 ---
 
-## 10. Testing strategy
+## 10. Errors
+
+Every failure raises a typed error that names what it was given and what it expected. **A missing
+value in an output is an answer — "unknown" — and is never a stand-in for a failure the library
+declined to report.** No all-missing array in place of something that could not be computed, no
+sentinel integer, no final day of the season standing in for a date.
+
+```
+GddkitError
+├── DataError                 # the input is wrong: repair it and run again
+│   ├── UnitsError            # units absent on an input, or the two inputs disagree
+│   ├── ContractAttributeMissing   # a required contract attribute is absent (§9.4)
+│   └── TimeAxisError         # not consecutive daily dates: skipped, duplicated, out of
+│                             #   order, or not daily at all (§6.3, §6.4)
+├── CallError                 # the call is wrong: fix the code
+│   ├── UnknownMethod         # an unrecognised method or cutoff name, listing the valid ones
+│   ├── ParameterError        # one object invalid on its own — a requirement not greater than
+│   │                         #   zero, the wrong count of stage names, weights that do not sum
+│   │                         #   to one, a cohort above the ladder or with a banked age at or
+│   │                         #   beyond its own stage's requirement (§5.3, §5.4)
+│   ├── ParameterMismatch     # the two objects were not derived against each other (§8)
+│   ├── BiofixNotSupplied     # the parameters carry a biofix rule and no start was given (§6.6)
+│   └── MixedInputTypes       # one plain array and one labelled array (§3)
+└── Unanswerable              # the call is well formed, the data is sound, and the question
+    └── BiofixUnresolved      #   cannot be answered as posed: the rule needs an observation
+                              #   and none was supplied (§6.6)
+```
+
+**The split is for callers that are programs rather than people.** A scheduled job that hits a
+failure has two sensible responses — repair the input and run again, or stop and tell somebody —
+and which one is right depends on whether the data was wrong or the call was. A job that cannot
+tell them apart either retries a bug forever or abandons a season over a typo. So the difference
+is carried in the type rather than in the message text, where nothing can act on it. The sibling
+package splits on the same question in different words, transient against permanent, because its
+failures are network failures; none of ours are, since this library does not fetch.
+
+**The third branch exists because "whose fault" has a third answer.** Neither the data nor the call
+is wrong, and the question still cannot be answered. It has one member today, and it is a branch
+rather than a member of one of the other two because flattening it is exactly the mistake
+`pitfalls.md` records: reporting "cannot answer" as though it were one of the definite answers.
+
+**The two biofix failures sit in different branches, deliberately.** Omitting `start` when the
+parameters carry a rule is a `CallError`: the code is wrong and a person has to change it. A rule
+that needs an observation when none was supplied is `BiofixUnresolved` in the third branch,
+because the call is well formed, the data is sound, and the season simply cannot be anchored with
+what exists (§6.6).
+
+**A units failure and a pairing failure are different types**, which the section on the two
+parameter objects (§8) requires. Both objects can be right about units and still be the wrong pair,
+so a caller that means to catch one must not catch the other by accident.
+
+**Each leaf also inherits the built-in a caller would reach for** — mostly `ValueError`, and
+`TypeError` for `MixedInputTypes`. So `except GddkitError` is precise, and code that has never
+heard of this library still catches what it would expect to. The root inherits `Exception` and
+nothing else. These names are part of the public surface, so they carry the same freedom to change
+before 1.0 as the rest of it.
+
+**Two warnings, which are not failures.** `ProvenanceWarning` when attributes were dropped (§9.2),
+sharing the sibling package's name deliberately so the pair reads the same way. And
+`StageAdvanceWarning` when a cohort clears more than one stage in a day (§5.4), which can happen
+honestly and is the caller's business rather than an error.
+
+**What a message says.** It reports what was observed and does not name a cause — that a cohort
+advanced three stages between two dates, not that the ladder is too fine; that an attribute was
+absent, not that the fetching service was down. Both of those inferences were wrong the first time
+somebody made them next door. A message names what it was given and what would have been valid, so
+it can be acted on without reading our source.
+
+**What is never done.** No exception is caught and replaced by a guessed value; where a result can
+fail, the reason travels out with it. No lookup falls back to a default that cannot fire — the
+impossible case raises, naming what it got. And no numerical warning is suppressed (§4.4).
+
+---
+
+## 11. Testing strategy
 
 This section is the strategy and the fixtures. **The detailed list of tests for a module is a
 conversation held when that module is built** — the primary review gate in `CLAUDE.md`.
 
-### 10.1 Two independent kinds, labelled for what they are
+### 11.1 Two independent kinds, labelled for what they are
 
 **Property-based invariants**, depending on no reference implementation: monotonicity in
 temperature, zero below the base, agreement between methods where they must agree, missing-value
 propagation, the zero-amplitude and `arcsin` boundary cases, the cutoff orderings, and — for the
 engine — that weights sum to one and that one cohort at zero reproduces a bare accumulator.
+
+**One invariant is worth naming separately, because it checks a modelling claim rather than a
+calculation.** An event anchored at 220 degree days into a 240 degree-day egg stage must produce
+the same crossing date, on every cell, as a ladder that splits the egg stage into rungs of 220 and
+20 and reports the boundary between them (§8). Those are two ways of saying one thing, and the
+test is that saying it the convenient way did not change the model. This is not the stepping loop
+comparing our code against itself (§11.4): the two paths differ in what the parameter object holds
+and in which output answers, so a divergence means one of the two representations is wrong.
 
 Constrain the search space to physically plausible values, or the generator will produce
 subnormals and infinities and the tolerance-based invariants will fail for reasons having nothing
@@ -709,14 +995,15 @@ to do with degree days. **Never loosen a tolerance to make a property test pass*
 tolerance has usually destroyed the test's ability to detect the bug it just found.
 
 **External reference values**, as cited fixtures, each recording its source, the parameters it was
-produced under, and the date it was read. A value produced by this library and then frozen is a
-regression test wearing a test's clothes — useful, and verifying nothing about correctness. Both
-kinds are labelled for which they are.
+produced under, and the date it was read. A value produced by this library and then frozen records
+what the code did on the day it was frozen: worth having, because it catches an unintended change,
+and no evidence at all that the number was ever right. Both kinds are labelled for which they
+are.
 
 **Reference values are never manufactured.** If a published value cannot be located the test stays
 unwritten and the gap is recorded.
 
-### 10.2 The input-form matrix
+### 11.2 The input-form matrix
 
 Every public function is exercised over four input forms, because each catches something the
 others cannot:
@@ -739,7 +1026,17 @@ cumulative-sum default of §6.1 without anyone having to know about it.
 This is one fixture parametrised over the public surface, and the enumeration should come from the
 public namespace rather than a hand-kept list, so a new entry point cannot forget to join.
 
-### 10.3 A naive stepping loop is kept deliberately
+### 11.3 One walkthrough at the public boundary
+
+Per-function tests ask whether a piece works in isolation, called the way its implementer thinks
+about it. Bugs then live in the seam between the public surface and the sequence somebody actually
+types. So one test calls the library the way the README shows it, in order, with the argument forms
+the documentation uses — temperatures in, degree days, accumulation, stages, crossings out.
+
+It is one test rather than a suite, and its job is the seam rather than the arithmetic. When the
+documented sequence changes, this is the test that fails.
+
+### 11.4 A naive stepping loop is kept deliberately
 
 A day-by-day loop — the literal reading of requirements — lives in the test suite to be compared
 against. That is a design decision rather than a test detail: it means maintaining a second
@@ -751,7 +1048,37 @@ It has been checked against the engine over 4,000 randomised trials, including v
 exactly on boundaries. Both implementations are ours, so this shows they agree, not that either is
 right.
 
-### 10.4 What cannot be established
+### 11.5 What a comparison against DDRP can and cannot show
+
+DDRP is the reference implementation this design was audited against on 2026-09-03, and two of its
+behaviours mean a naive comparison would report our correct answers as failures.
+
+**Only two methods are comparable at all.** DDRP implements the simple average and the single
+triangle, and no sine form, so four of our six have no counterpart there.
+
+**Its average method applies two different cutoffs in adjacent branches** (`DDRP_v2_funcs.R:881`).
+A day straddling the upper threshold substitutes the threshold for the maximum, which is the
+horizontal cutoff; a day entirely above it returns zero, which is the vertical cutoff. The
+function's own comment says horizontal. Under the horizontal definition a day entirely above should
+yield the full width of the thermal window, so the two disagree by that whole amount — 25 degree
+days on a base of 10 and a cap of 35. The single triangle handles the same case correctly, so the
+inconsistency is between DDRP's two methods as well as within one of them.
+
+**Its zero-amplitude guard perturbs the input** rather than evaluating the limit
+(`DDRP_v2_funcs.R:891`): a day with no diurnal range has its maximum raised by 0.01 before the
+division. Ours guards the divisor and falls through to the simple average, which is the exact limit
+(§4.4). So the two differ slightly at every flat cell, and flat cells are where fill values sit.
+
+**What follows for a fixture.** Exclude days entirely above the upper threshold and days with no
+diurnal range, or expect disagreement for reasons that are not our error. A species whose stages
+share one threshold pair is also required, since we carry a single base and DDRP carries one per
+stage; its Asian longhorned beetle parameters qualify, at 10 °C and 35 °C throughout.
+
+**And what a comparison would still not establish.** Both implementations would be ours to run.
+DDRP publishes parameters rather than per-cell output, so this shows agreement between two programs
+rather than agreement with an observed insect.
+
+### 11.6 What cannot be established
 
 **No external reference exists for multi-cohort behaviour.** DDRP publishes cohort parameters but
 not the per-cell outputs that would let anyone reproduce a result. So validation against published
@@ -763,24 +1090,28 @@ zero banked age. Tests check behaviour against our understanding of it; they can
 interface is one anybody wants, so the cohort entry point stays explicitly unsettled and its
 documentation says so.
 
-### 10.5 What stays out of the suite
+### 11.7 What stays out of the suite
 
 Anything measuring performance. A timing assertion fails on somebody else's machine and teaches
 nothing. The memory and speed figures in Appendix A are measurements taken once, not tests.
 
 ---
 
-## 11. Build order
+## 12. Build order
 
-1. `_kernels` and `_cutoffs` for the simple average, with the property tests and the input-form
+1. `_errors`, first and briefly, because every module below raises from it and adding types to it
+   later means revisiting each one.
+2. `_kernels` and `_cutoffs` for the simple average, with the property tests and the input-form
    matrix. This settles the shape before six methods depend on it.
-2. The primary-source reading that unblocks the cutoffs, the sine and triangle forms, and
+3. The primary-source reading that unblocks the cutoffs, the sine and triangle forms, and
    Baskerville-Emin (requirements §9). Nothing further in `_kernels` proceeds without it.
-3. The remaining methods.
-4. `_params`, with the pairing check and the ladder rules.
-5. `_engine`: accumulation, then the ladder, then cohorts, then crossings — with the naive loop
+4. The remaining methods.
+5. `_params`, with the pairing check and the ladder rules.
+6. `_biofix`, which needs the accumulation parameters to exist and nothing else, and which the
+   engine's accumulation step then has an argument for.
+7. `_engine`: accumulation, then the ladder, then cohorts, then crossings — with the naive loop
    written first, as the thing to compare against.
-6. `_labeled`, last, because it is the only layer that cannot be written without knowing exactly
+8. `_labeled`, last, because it is the only layer that cannot be written without knowing exactly
    what the others return.
 
 The daily calculation and the engine ship in one release. They are not split, so a change that
@@ -788,36 +1119,36 @@ finishes one half and not the other is not shippable on its own.
 
 ---
 
-## 12. Open decisions
+## 13. Open decisions
 
 Named so silence is not mistaken for a decision. Each is marked **OPEN** where it appears above.
 
-1. **Boundary comparison: strict or inclusive** (§5.4). Requirements and the first consumer's code
-   disagree today, and no test can settle it.
-2. **How the stage output says "unknown"** (§7.3). The repair in §5.6 produces a floating-point
+1. **How the stage output says "unknown"** (§7.4). The repair in §5.6 produces a floating-point
    array; an integer output needs a reserved value, and a stage index is never negative, so a
    negative value is available at no cost. Also blocks one engine test.
-3. **The units string for degree days** (§7.3). A degree day is a temperature difference times a
+2. **The units string for degree days** (§7.4). A degree day is a temperature difference times a
    time, and Celsius has an origin, so the obvious spelling is formally ambiguous and unit
    libraries reject it. Candidates: the kelvin form, the ambiguous-but-readable form, or an openly
    informal one with the base and its unit in neighbouring attributes.
-4. **The carried-attribute argument name, and whether an explicit empty list is silent** (§9.2).
-5. **The day-definition attribute name** (§9.4). Needs the sibling package's maintainer.
-6. **Whether shipping the cohort path with no user is acceptable**, and what its documentation
-   should say about the confidence behind it (§10.4).
-7. **Whether the supported xarray floor still describes what is tested.** The attribute behaviour
+3. **The carried-attribute argument name, and whether an explicit empty list is silent** (§9.2).
+4. **The day-definition attribute name** (§9.4). Needs the sibling package's maintainer.
+5. **Whether shipping the cohort path with no user is acceptable**, and what its documentation
+   should say about the confidence behind it (§11.6).
+6. **Whether the supported xarray floor still describes what is tested.** The attribute behaviour
    in A.6 changed at some point inside the supported range. Either test the floor in the version
    matrix, or raise it to a version whose behaviour has been checked.
 
 Also still undesigned, deliberately: the concrete argument names and their ordering, which should
-be fixed once a real consumer has called the library.
+be fixed once a real consumer has called the library; and whether accumulation and crossing
+detection split out of `_engine` into modules of their own, which needs an argument nobody has yet
+— a module growing long is not one.
 
 ---
 
 ## Appendix A — measurements behind the rules
 
 Each of these justifies a rule that looks arbitrary without it. Measured on xarray 2026.7.0, dask
-2026.8.0, numpy 2.5.2 — which is what §12.7 is about.
+2026.8.0, numpy 2.5.2 — which is what §13.6 is about.
 
 ### A.1 `np.clip` on a chunked labelled array
 

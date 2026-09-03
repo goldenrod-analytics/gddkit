@@ -182,7 +182,24 @@ season's transitions.
 ### 4.3 Per-stage requirements
 
 Each stage's requirement is stored independently. A cohort advances when its age
-exceeds the current stage's requirement, carrying the remainder forward.
+**reaches** the current stage's requirement, carrying the remainder forward. A
+cohort landing exactly on the requirement has completed the stage.
+
+*(Revised 2026-09-03; this said "exceeds", which is strict.)*
+
+Settled by reading DDRP rather than by argument. It compares with `>=` in both
+published versions, so a cell landing exactly on a boundary advances — and the
+comment two lines above that comparison says "is accumulation > Lifestage
+requirement", strict, in the same file. The published paper never states the
+condition at all. So "exceeds" is loose English rather than a convention anyone
+settled, and matching the reference implementation is what stops a cell on a
+boundary from disagreeing with the model our own fixtures are checked against.
+
+Exact landings are rare in floating point and not negligible: published
+thresholds are whole numbers, and a cold spell contributes daily values of
+exactly zero, so a total that lands on a boundary sits there unchanged for days.
+Under the strict reading such a cell stays a stage behind for the whole cold
+spell.
 
 Published tables are written cumulatively and converting is trivial differencing.
 The reason to store per-stage anyway: **if stages ever get their own base
@@ -309,10 +326,16 @@ the day-definition attribute, raises when it is absent or when two inputs
 disagree, and records it on the output. It is never inferred and never
 defaulted.
 
-**Everything else that arrives on the input is carried, not read.** Fetch dates,
-dataset versions, content hashes and the rest travel into the output untouched
-(§1). This library never branches on them, and their absence is never an
-error.
+**Those two are the whole of what is read.** `prism-climate`'s
+implementation defines its contract core as exactly those two attributes and
+refuses to produce an array missing either; everything else it stamps is
+pass-through provenance. *(Read from that implementation on 2026-09-03, which
+closes the matching row in the list of things we will not assert from memory,
+§9. What spelling of the day-definition name this library reads is a separate
+question and is still open — see the design document's open decisions, §13.4.)*
+Anything else that arrives is neither read nor required. This library never
+branches on it, its absence is never an error, and what becomes of it is the
+subject of the paragraph on source provenance below.
 
 **Missing data propagates.** `NaN` in, `NaN` out. Never treat missing as zero,
 never interpolate, never fill. Gap handling belongs upstream.
@@ -410,7 +433,27 @@ before implementation.
 | Cutoff definitions | Horizontal, vertical, intermediate, against UC IPM | §3.2 |
 | Sine and triangle formulae | The published forms, not a blog restatement | §3.1 |
 | Reference fixtures | Published values with parameters and citation | §8 |
-| `prism-climate` attribute names | The core and pass-through names, read from that implementation rather than from its requirements document | §1, §6 |
+
+**Partly answered 2026-09-03, from USpest.org (Oregon State IPPC).** Read while
+settling the stage-advance comparison, so recorded here rather than lost. It
+states that "the sine methods come from Baskerville & Emin 1969" and lists single
+sine as a method in its own right, with no separate Baskerville-Emin entry — which
+suggests the sixth method in §3.1 is a name for the single sine rather than a
+method of its own. It also defines the three cutoffs: horizontal treats
+temperatures above the upper threshold as equal to it, so the development rate
+stays constant; vertical stops development completely above it; intermediate lets
+development continue but slow, peaking at the threshold and then falling linearly.
+
+**Neither row closes on that.** The rows name Baskerville & Emin (1969) itself and
+UC IPM, and this is a third party restating both. It is enough to write a test
+list against and not enough to implement from, and "the sine methods" is plural,
+so whether the double sine is also theirs is unanswered.
+
+**Closed 2026-09-03: `prism-climate`'s attribute names.** They were read from
+that package's implementation rather than from its requirements document, and
+what they are is recorded in §6. The row is kept as a closed line rather than
+deleted, because a blocking item that simply disappears looks like one nobody
+did.
 
 ---
 
@@ -451,5 +494,12 @@ entry point most callers use.
 - Barker, Coop, Wepprich, Grevstad & Cook. 2020. DDRP: real-time phenology and
   climatic suitability modeling of invasive insects. *PLoS ONE* 15(12):
   e0244005.
+- DDRP source, versions 2 and 3: `github.com/bbarker505/ddrp_v2` and
+  `ddrp_v3`. Read 2026-09-03 for the stage-advance comparison, which the paper
+  above does not state. `DDRP_v2_funcs.R` line 656 and `DDRP_v3_funcs.R` line
+  680.
 - UC IPM. Degree-day calculation methods and cutoffs. To be read directly before
   §3.2 is implemented.
+- USpest.org (Oregon State IPPC). Degree-day calculation methods.
+  `uspest.org/CalcMethods.html`, read 2026-09-03. Cutoff definitions and the
+  attribution of the sine methods; a restatement rather than a primary source.

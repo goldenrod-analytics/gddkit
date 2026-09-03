@@ -109,6 +109,74 @@ fog before that. State the fact first, then reach for the metaphor if it adds so
 
 ---
 
+## A lead sentence has to work before the paragraph does
+
+Our documents are written as a bolded claim followed by the paragraph that supports it,
+and they get read that way too — somebody looking for one decision skims the bolded lines
+and stops at the one they want. So a lead sentence that only makes sense *after* you have
+read what is underneath it fails twice: it tells the skimmer nothing, and it makes the
+careful reader hold an unresolved phrase while the explanation catches up.
+
+**The test:** cover the paragraph and read the lead alone. If it no longer says something
+a stranger could act on, it is a label for the claim rather than the claim.
+
+This is close to the metaphor rule above, and not the same. A metaphor is one way to fail
+it. A compressed technical phrase fails it just as badly, and that one is harder to catch,
+because undefined precision sounds more rigorous than a bad picture rather than less.
+
+**The fix is nearly always the same:** say what happens, in the words the document has
+already taught the reader.
+
+### Examples, each from a real edit
+
+1. **A metaphor standing in for the whole rule.**
+
+   > **Before:** One door per job, and no second door to the unchecked path.
+   >
+   > **After:** One public function per job, with no unchecked variant beside it.
+
+   The doors were the only statement of the rule anywhere in the paragraph. Nothing in the
+   library is called a door, so a reader has to guess whether it means a module, a
+   function, or an entry in the public namespace — and the second half names "the
+   unchecked path", which the document had not defined yet.
+
+2. **Precise words, none of them yet defined.**
+
+   > **Before:** The reduction is faithful on the interior of a stage and normalises a
+   > boundary state to the later stage.
+   >
+   > **After:** Turning a stage and a banked age into a single offset loses nothing while
+   > a cohort is partway through its stage.
+
+   Four terms doing work the reader cannot follow: which reduction, faithful to what, what
+   the interior of a stage is, what a boundary state is. Every one of them is accurate.
+   That is the trap — this reads as more careful than the doors above, and it is less
+   readable.
+
+3. **A riddle where a plain noun would do.**
+
+   > **Before:** The split is for the caller that is not a person.
+   >
+   > **After:** The split is for callers that are programs rather than people.
+
+   Defining a category by what it is not makes the reader work out what it *is* before the
+   sentence can start. Naming it directly costs two words.
+
+4. **A picture that cancels itself out.**
+
+   > **Before:** A value produced by this library and then frozen is a regression test
+   > wearing a test's clothes — useful, and verifying nothing about correctness.
+   >
+   > **After:** A value produced by this library and then frozen records what the code did
+   > on the day it was frozen: worth having, because it catches an unintended change, and
+   > no evidence at all that the number was ever right.
+
+   A regression test *is* a test, so the disguise has nothing to hide behind and the image
+   says nothing. The real point was stranded after the dash, where a skimmer would never
+   reach it.
+
+---
+
 ## Prefer active voice
 
 *(Stub — replace this with a real before/after example when one comes up.)*
