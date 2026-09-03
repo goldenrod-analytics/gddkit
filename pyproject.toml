@@ -35,9 +35,12 @@ classifiers = [
 ]
 # Libraries constrain (floors, no ceilings) rather than pin. Add an upper bound only where a
 # break is known. Adding a third runtime dependency is a decision to raise, not to make quietly.
+# xarray floor is 2024.6.0 rather than something older because 2023.x cannot import under NumPy 2
+# (it references the removed np.unicode_), and the numpy floor below does not exclude NumPy 2 - so
+# the older range admitted pairs that fail at import. Measured: probes/findings.md.
 dependencies = [
   "numpy>=1.24",
-  "xarray>=2023.1.0",
+  "xarray>=2024.6.0",
 ]
 
 [project.urls]
@@ -63,6 +66,9 @@ include = ["src/", "tests/", "README.md", "LICENSE", "CHANGELOG.md"]
 # Dev-only tooling. `uv sync` installs this group; it is not a runtime dependency.
 [dependency-groups]
 dev = [
+  # dask is dev-only: the library never imports it, but the input-form matrix exercises chunked
+  # arrays and the public overloads annotate one, so it is needed to test and to type-check.
+  "dask[array]",
   "pytest>=8",
   "hypothesis>=6",     # property-based invariants; see docs/requirements.md
   "mypy>=1.11",

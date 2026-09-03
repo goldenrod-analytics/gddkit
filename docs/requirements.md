@@ -189,7 +189,7 @@ cohort landing exactly on the requirement has completed the stage.
 
 Settled by reading DDRP rather than by argument. It compares with `>=` in both
 published versions, so a cell landing exactly on a boundary advances — and the
-comment two lines above that comparison says "is accumulation > Lifestage
+comment heading that block says "is accumulation > Lifestage
 requirement", strict, in the same file. The published paper never states the
 condition at all. So "exceeds" is loose English rather than a convention anyone
 settled, and matching the reference implementation is what stops a cell on a
@@ -331,8 +331,9 @@ implementation defines its contract core as exactly those two attributes and
 refuses to produce an array missing either; everything else it stamps is
 pass-through provenance. *(Read from that implementation on 2026-09-03, which
 closes the matching row in the list of things we will not assert from memory,
-§9. What spelling of the day-definition name this library reads is a separate
-question and is still open — see the design document's open decisions, §13.4.)*
+§9. Settled 2026-09-03: this library reads a neutral `day_definition`, falling
+back to the source-prefixed spelling until the sibling package stamps the neutral
+one — see the design document's section on what is read on the way in.)*
 Anything else that arrives is neither read nor required. This library never
 branches on it, its absence is never an error, and what becomes of it is the
 subject of the paragraph on source provenance below.
