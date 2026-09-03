@@ -10,7 +10,9 @@ Terms come from two places:
     here is fine.
   * Client NAMES live in a local, git-ignored file (scripts/forbidden-terms.local), one term per
     line, so the names themselves never get committed. Copy scripts/forbidden-terms.local.example
-    to that path and fill it in — per clone, since the file is not shared.
+    to that path and fill it in — per clone, since the file is not shared. If that file is
+    missing this exits non-zero and blocks the commit, rather than running the generic half and
+    reporting a pass it has not earned.
 
 pre-commit passes the staged files as arguments. This scans them and exits non-zero (blocking the
 commit) if any term appears, printing every file:line:term. It is a best-effort net for *exact*
@@ -44,12 +46,19 @@ SKIP_PATHS = {
 }
 
 
-def load_local_terms(repo_root: Path) -> list[str]:
-    """Read client names from the git-ignored local file, if it exists (one term per line, `#` for
-    comments). Missing file is fine — the generic terms still run."""
+def load_local_terms(repo_root: Path) -> list[str] | None:
+    """Read client names from the git-ignored local file (one term per line, `#` for comments).
+
+    Returns ``None`` when the file is absent, which is a *refusal*, not an empty list. Absent
+    means nobody has copied the example in this clone, so the client-name half of this guard is
+    not running at all — and reporting success then is the guard reporting "unknown" as a
+    definite answer (``docs/pitfalls.md``). A file that exists and lists no terms is a different
+    answer: somebody considered it and there are none. Same discipline the library applies to a
+    caller who omits an argument versus one who passes an explicit empty value.
+    """
     path = repo_root / LOCAL_TERMS_FILE
     if not path.exists():
-        return []
+        return None
     terms = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -80,7 +89,19 @@ def scan_file(path: Path, pattern: re.Pattern[str]) -> list[tuple[int, str]]:
 
 def main(argv: list[str]) -> int:
     repo_root = Path.cwd()
-    terms = BUSINESS_TERMS + load_local_terms(repo_root)
+    local_terms = load_local_terms(repo_root)
+    if local_terms is None:
+        print(f"Blocked: {LOCAL_TERMS_FILE} is missing, so client names are not being checked.")
+        print("This guard has two halves and only the generic business phrases would run, which")
+        print("would pass quietly while checking nothing it was built to check. Copy the example")
+        print("and fill it in for this clone:")
+        print(f"\n  cp {LOCAL_TERMS_FILE}.example {LOCAL_TERMS_FILE}\n")
+        print("The copy is git-ignored on purpose: the list of names must not enter git. If")
+        print("this repository genuinely has no client names to block, leave the copy with no")
+        print("terms in it; an empty list is an answer, a missing file is not.")
+        return 1
+
+    terms = BUSINESS_TERMS + local_terms
     pattern = build_pattern(terms)
 
     findings: list[str] = []

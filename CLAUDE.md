@@ -258,7 +258,15 @@ implementation is wrong or the invariant is wrong. Surface it rather than tuning
   discipline.
 - No client or customer names, no client-supplied data, and no outputs derived from either. Client
   names live in `scripts/forbidden-terms.local`, which is git-ignored — the list of names must not
-  itself enter git, which is the whole point. Copy it from the `.example` once per clone.
+  itself enter git, which is the whole point. Copy it from the `.example` once per clone, and run
+  `pre-commit install` in the same sitting, because neither happens on its own and this clone went
+  without both. **The guard refuses to run when that file is missing** rather than checking the
+  generic half and reporting a pass it has not earned. A copy listing no terms is a different
+  answer and is accepted: absent means nobody considered it, empty means somebody did.
+
+  **The right list differs between the two repositories.** Naming the pest is fine here and this
+  file says so below, so the pest must not be in this clone's list — a guard that fires on correct
+  work gets ignored before the one time it matters.
 - **Write every commit as one a stranger will read.** This history is published eventually and
   there is no cleanup pass before that, so nothing here depends on what the repository's visibility
   happens to be today — the rule is the same either way, and it applies from the first commit.
