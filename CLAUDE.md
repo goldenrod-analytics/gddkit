@@ -196,9 +196,21 @@ conversion happens. Document that loudly wherever it applies.
 A `NaN` input yields a `NaN` output. Do not treat missing as zero, do not interpolate, do not fill.
 Gap handling belongs upstream, in the application that knows how much absence it can tolerate.
 
-Accumulation is the subtle case: a missing day silently under-counts a total, and nothing in the
-output reveals it. The interface must make the caller choose what happens, and should record how
-many days were missing. Do not pick a silent default.
+Accumulation is the subtle case, and the answer changed in review on 2026-09-03. This used to say
+the interface must make the caller choose what happens across a gap. **It does not: a gap is
+refused.** Repairing a weather record is neither this library's job nor the fetching library's,
+and how much absence is tolerable is a property of what the answer will be used for, so it belongs
+to the application that consumes both.
+
+What that means in practice, and why it is two rules rather than one (`design.md` §6.3): the time
+axis is checked always, because a skipped day leaves nothing missing in the values to reveal it —
+it simply accumulates as though the days were consecutive. The values are not checked, because a
+missing value propagates on its own, so a hole makes that cell's answer missing from the hole
+onward, which is visible in the output rather than hidden in it. Checking them would also mean
+reading every value, which evaluates a lazily-chunked input for no gain.
+
+**A cell absent throughout is not a gap.** Every real gridded product is absent outside its
+domain, and refusing those would refuse every real grid.
 
 ### This library computes; it does not fetch, aggregate, or draw
 
@@ -274,19 +286,37 @@ documents saying it would be, while its sibling was private.
 
 - **Python.** Type hints throughout. `mypy --strict`.
 - **Keep the math array-generic.** Compose the kernels from true universal functions — arithmetic
-  operators, `np.maximum`, `np.minimum`, `np.clip`, `np.arcsin`, `np.sqrt` — with no Python
-  branching on array values and no indexing that assumes a NumPy array. Written that way, the same
-  kernel runs unchanged on NumPy arrays, dask arrays, and `xarray` objects, because those types
-  implement the universal-function protocol themselves. Dask-backed input stays lazy with no wrapper
-  needed.
+  operators, `np.maximum`, `np.minimum`, `np.arcsin`, `np.sqrt` — with no Python branching on array
+  values and no indexing that assumes a NumPy array. Written that way, the same kernel runs
+  unchanged on NumPy arrays, dask arrays, and `xarray` objects, because those types implement the
+  universal-function protocol themselves. Dask-backed input stays lazy with no wrapper needed.
 
-  `np.where` is **not** a universal function and dispatches through a different, less uniformly
-  supported protocol. Reach for `np.clip` instead. Where a genuine three-way choice is unavoidable,
-  verify the behavior on the labeled types before relying on it.
+  **`np.clip` is not a universal function, and this file used to say it was.** Corrected
+  2026-09-03 after measuring it. `isinstance(np.clip, np.ufunc)` is `False`; it dispatches through
+  the same protocol as `np.where`, which is the one this file correctly warns about. On a
+  dask-backed `xarray` object it returns the right numbers with the right labels, **silently
+  computes the whole graph, and strips every attribute** — so it costs both the laziness this rule
+  exists to protect and the provenance the labeled layer exists to carry. On a bare dask array it
+  behaves perfectly, so a test that does not combine dask with xarray will not catch it.
+
+  Write `np.minimum(np.maximum(x, lo), hi)`. The array method `x.clip(lo, hi)` is an acceptable
+  second choice, because NumPy arrays, dask arrays and `xarray` objects all provide it.
+
+  **The `isinstance` check answers in one direction only.** True proves a function is safe. False
+  proves nothing — `np.cumsum` is not a universal function and behaves perfectly well. The rule
+  that actually holds is the test: pass a dask-backed labeled input to every public function and
+  assert the output is still dask-backed and still carries its attributes (`design.md` §10.2).
 - **Keep the labeled layer thin.** Reading and validating the `units` attribute and attaching
   provenance attributes are `xarray`-specific and live in one module. That module does not
-  re-implement or wrap the math. `xarray` drops attributes on arithmetic by default, so output
-  metadata gets set explicitly there.
+  re-implement or wrap the math.
+
+  **Output metadata is built from scratch there, and the reason is not the one this file used to
+  give.** It said `xarray` drops attributes on arithmetic. Measured on 2026-09-03, it does not: it
+  keeps the ones the operands agree on and silently drops only those they disagree on, through
+  reductions as well as arithmetic. So the danger is not missing metadata, which would at least
+  look incomplete — it is that a degree-day array **inherits `units: "degC"`** and carries a
+  confident, false claim to be a temperature. Build descriptive metadata from what the operation
+  did, never from what the input said (`design.md` §9.1).
 - **Do not wrap the daily methods in `apply_ufunc`.** It exists to bridge functions that are not
   already array-generic. An elementwise composition has none of the properties it solves for, and
   using it anyway buys a second code path that gets tested through only one of the two input types.

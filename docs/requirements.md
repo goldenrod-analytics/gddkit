@@ -25,8 +25,8 @@ the two are coupled through a written data contract and never through an import.
 `gddkit` reads and enforces it, because a degree-day sum computed on °F is a
 different number from one computed on °C, and a sum accumulated under a
 12Z-ending day is a different number from one under local midnight. Everything
-else is *pass-through provenance*: it travels with the data into this library's
-output and **is never interpreted**. Its absence can never make an array
+else is *pass-through provenance*: it is **never interpreted**, and it reaches
+this library's output only when the caller names it (§6). Its absence can never make an array
 unusable, so a metadata gap upstream cannot block an analysis here.
 (`prism-climate` `docs/requirements.md` §3 owns the split.)
 
@@ -317,11 +317,40 @@ error.
 **Missing data propagates.** `NaN` in, `NaN` out. Never treat missing as zero,
 never interpolate, never fill. Gap handling belongs upstream.
 
-**Provenance travels.** A returned `DataArray` carries `units`, `long_name`,
-`gdd_method`, `gdd_base`, `gdd_upper`, `gdd_cutoff`, and `gddkit_version`, and
-passes through any source-provenance attributes already on the input — fetch
-date, dataset version, content hash. This is what makes "why don't these numbers
-match last year's run" answerable by reading the file.
+**A returned array describes itself.** It carries `units`, `long_name`, the
+method, the thresholds, the cutoff and the package version — all **built from
+what the operation did**, never read off the input and adjusted. Inherited
+metadata is not merely stale, it is wrong: a degree-day array that keeps its
+input's `units` claims to be a temperature.
+
+**Source provenance travels only when the caller asks.** *(Revised 2026-09-03;
+this paragraph previously said any source-provenance attribute on the input
+passes through automatically.)* Two things forced the change. The library may not
+read a source's field names — that is the data-source-specific code §2 excludes
+permanently — and without reading them it cannot tell which of them stay true of
+a derived array. A PRISM `tmin` says `prism_element: tmin`; carried onto degree
+days that is simply false. So the caller, who chose the source and knows its
+vocabulary, names the attributes to carry. The default carries none, and the
+library **warns**, listing what it dropped and how to keep it, because losing
+provenance silently is the failure this requirement exists to prevent.
+
+**Per-date provenance is not carried at all.** Where a source records a fact per
+date — a content hash, a release date — it arrives as a coordinate on the time
+axis, and this library drops it. Such a fact changes meaning when the time axis
+is reduced away: on an input a content hash is *that value's* provenance, while
+on a crossing date computed from a whole season it would be provenance of some of
+the inputs to that value, which is a different claim. Transforming it correctly
+would require interpreting it, which is forbidden.
+
+**What keeps a result traceable instead** is an identifier the caller supplies
+and this library stamps verbatim, together with the time span and day count of
+the input. Those mean the same thing after a reduction as before. A caller
+wanting per-date provenance beside derived layers adds those layers to the
+container that already holds the temperatures, where the provenance already is.
+
+The property this protects is unchanged: "why don't these numbers match last
+year's run" stays answerable. What changed is that the answer is a reference the
+caller controls rather than a copy this library makes.
 
 ---
 
