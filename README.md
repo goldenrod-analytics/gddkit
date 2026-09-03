@@ -66,8 +66,14 @@ written contract is their only coupling, and it is reproduced identically in bot
   | `content_sha256` | hash of the `.tif` as downloaded |
   | `prism_climate_version` | this package's version |
 
-  `gddkit` carries these into its own output, so an accumulated result stays traceable to the
-  exact grids that produced it.
+  **`gddkit` carries none of these unless the caller names them**, revised 2026-09-03. It reads
+  `units` and the day definition and refuses input missing either; everything else it neither
+  reads nor requires. The library may not read a source's field names, so it cannot tell which of
+  them stay true of a derived array — `prism_element: tmin` carried onto degree days is simply
+  false. So the caller names what to carry, and the library warns listing what it dropped. What
+  keeps a result traceable instead is an identifier the caller supplies and the library stamps
+  verbatim, together with the time span and day count. Per-date provenance is not carried at all.
+  See `docs/requirements.md` §6.
 
 - **Provenance that varies per date is a coordinate; the rest are attributes.**
   `prism_release_date`, `prism_grid_count`, `prism_provisional_cutoff`, `prism_dataset_type`,
