@@ -12,6 +12,13 @@ The rule for adding one: say what it is, why it is out now, and what it would
 cost — including whether anything in the current design has to change to admit
 it.
 
+**Two kinds of entry live here, and the difference is worth reading for.** Most
+are *deferred*: worth having, not yet built, and the entry exists to make them
+cheap to pick up. A few are *declined alternatives*: a mechanism we considered
+for a job that is already done another way, written down because the reasoning
+is not obvious and someone will otherwise propose it again. A declined entry is
+not an invitation. Each says which kind it is on its status line.
+
 ---
 
 ## Per-stage base temperatures
@@ -75,3 +82,66 @@ Deferred rather than refused. It is worth having only once the library's shape
 has been used by something real — a CLI freezes an interface into a
 user-visible contract, and this one has not been used yet. §10's "stay on 0.x
 longer than feels comfortable" is the same instinct.
+
+---
+
+## Making the stage ladder cycle, to model several generations
+
+**Status:** declined, 2026-09-03. Not deferred — the job it would do is already
+done another way, and this entry exists so the idea is not proposed a third
+time.
+
+**What it is.** A species with more than one generation a year completes its
+ladder and begins again. The obvious mechanism is to let the ladder wrap: give
+the final stage a requirement that leads back to the first, and read a position
+as a generation count plus a position within the generation.
+
+**Why it looks attractive.** The arithmetic is nearly free. Development is
+tracked as one running total that only climbs, so if a full generation needs `G`
+degree days, a position's generation is `position // G` and its stage comes from
+`position % G`. Integer division and a remainder — no loop, no per-cohort state,
+and it still works on a whole grid at once. **That cheapness is exactly why this
+entry exists.** Anyone who notices it will notice it is easy.
+
+**Why it is declined.** Three reasons, none about cost.
+
+*It would make this library assert something about an insect.* A ladder that
+cycles says the life cycle repeats for as long as there is heat. Nothing stops
+it, so a warm autumn produces a further generation on paper that did not happen
+in the field — because what actually stops it is diapause, and diapause usually
+turns on day length rather than temperature. DDRP's authors name the absence of
+a diapause trigger as a known gap in their own platform, so this is a known trap
+rather than a hypothetical one. The line this library holds is that it supplies
+mechanism and the caller owns every biological claim; "this insect keeps going"
+is a biological claim.
+
+*It would force every generation to be identical.* A cycle repeats one set of
+numbers. Real species differ between generations, and a generation that
+overwinters is not a summer one.
+
+*It would change the shape of every answer.* "Forty per cent are larvae" stops
+being a sentence once generations exist — larvae of which one? The output would
+gain a generation axis and every consumer would have to read it.
+
+**What is done instead.** The caller lists the later generations' stages in the
+ladder, in order, with whatever names and requirements each one has. The library
+needs no new concept, the output keeps its shape, each generation may differ, and
+the model stops where the caller said it stops rather than running on
+indefinitely. The cost is repetition, and a small one: the ladder is an ordinary
+list, so repeating a generation is a comprehension rather than retyped numbers.
+
+**What would have to change to admit it later**, if diapause were ever modelled
+and the case for cycling returned: the ladder would need to say whether it wraps,
+the stage output would need a generation axis, and the rule that a ladder carries
+one more stage name than it has requirements would have to become conditional on
+that. None of it is hard, and all of it is a redesign of the output contract
+rather than a parameter change.
+
+**The related thing not to do**, recorded because it is the obvious fix and it is
+wrong: do not warn when cohorts reach the final stage and stay there. A species
+with one generation a year does exactly that, correctly, for months. A warning
+that fires on nearly every correct run is filtered out before the one time it
+matters, and the library cannot tell "finished" from "should have gone round
+again" without knowing the species. The place to tell a reader is the ladder
+parameter's own documentation, which says that this library advances a population
+through a sequence of stages and does not know that a life cycle repeats.
