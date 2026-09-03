@@ -74,6 +74,80 @@ formulas are probably fine.
 
 ---
 
+## A spatially varying biofix
+
+**Status:** out of scope for the first release. Deferred on an obstacle that is
+easy to mistake for a small one.
+
+**What it is.** The biofix anchors a season, and `accumulate` takes a `start`
+saying where counting begins (`design.md` §6.6). Today that is one position for
+the whole array. A grid whose seasons are anchored by observation would want one
+per cell — first capture happens on different dates in different places — so
+`start` would take a date per cell rather than a single date.
+
+**Why the signature is not the problem.** A date-per-cell `start` is the same
+argument with a different shape, and this library names no dimension but time,
+so an extra dimension on the start is one more thing it never asks about. The
+public surface would not change at all. That is exactly what makes this look
+cheaper than it is.
+
+**How it would be computed.** A per-cell start cannot be served by a slice — a
+slice is one contiguous range over the whole array, and cells anchored on
+different dates have no single range between them. Arrays cannot be ragged. So
+the implementation would change strategy: accumulate from the array's first day
+as usual, then subtract each cell's cumulative total **at its own start**.
+Development since the biofix is `C - C_at_start`, and a cell has passed boundary
+`b` when `C >= b + C_at_start`.
+
+**That is arithmetic the engine already does.** The rule that boundaries move
+rather than data exists because a cohort is the running total plus a constant
+(`design.md` §5.1), and a per-cell biofix is exactly a per-cell constant. It is
+comparison and addition, it broadcasts, and a chunked input stays lazy. Nothing
+has to be masked out, because subtraction removes the pre-biofix heat without
+anything being zeroed. *(An earlier draft of this entry claimed the opposite —
+that excluding those days needed a `where` the array-generic rule forbids, and
+so the work was blocked on an operation we cannot write. That was wrong, and
+the correction is why the entry reads as it does.)*
+
+**Why it is deferred anyway.** Three costs, none of them the signature.
+
+*A data gap before a cell's start still ruins that cell's season.* The
+cumulative sum carries a missing value forward, so a hole on a day that should
+not have counted for that cell leaves `C_at_start` missing and the whole season
+with it. That is the same thing a hole does anywhere else, which the design
+already accepts as correct, and it errs toward reporting unknown rather than a
+wrong number — but it is more conservative than the model requires, and worth
+knowing before somebody debugs it.
+
+*The subtraction leaves a negative prefix, and negatives are dangerous here.*
+Today accumulation begins at the biofix, so every day in the output is part of
+the answer. With per-cell starts the array spans every cell's season at once, and
+for a date before a given cell's start the subtraction returns
+`C(that date) - C(its start)`, which is negative because the cumulative curve
+only climbs. Nothing is chosen there; that is what the arithmetic produces in
+slots a dense array must have.
+
+A negative total sits below every stage boundary, so counting boundaries passed
+returns zero — a valid stage index. The cell would report the first life stage
+for the weeks before its season began, confidently, which is the failure the
+missing-value repair exists to prevent (`design.md` §5.6) arriving by another
+route. Clamping to zero does not fix it: the cell still reads as the first stage,
+and now the value is indistinguishable from a genuine cold start. Setting those
+entries missing is the honest answer, and it makes missing carry a second meaning
+— "not started here yet" beside "unknown" — which is the same several-states
+problem the crossing output already has to be careful about (`design.md` §7.2).
+
+*Resolution and the guard both grow a shape.* `resolve_biofix` would have to
+return a grid, which is free for a fixed date, the caller's problem for an
+observed one, and already a grid for a stage completion since that is a crossing
+date. And `accumulate`'s refusal when a rule arrives without a start would have
+to accept both shapes without becoming a switch on which one it got.
+
+**What would have to be decided first**, then, is what a cell reports before its
+own season starts — not how to compute it.
+
+---
+
 ## A command-line interface
 
 **Status:** out of scope for the first release (`requirements.md` §2).
