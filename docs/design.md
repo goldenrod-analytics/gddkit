@@ -1,14 +1,13 @@
 # gddkit — Design
 
-**Status:** Written against decisions taken in review on 2026-09-02 and 2026-09-03. Accumulation,
-the output contract and the error taxonomy are settled. **The daily calculation and the engine are
-settled except for one premise that is not ours to choose yet**: §4.5 says a day's degree days
-cannot be negative, and two engine properties rest on that, while the cutoff definitions are still
-blocked on a primary source that could contradict it (§13.1). Everything else in those sections
-stands on its own.
+**Status:** Written against decisions taken in review between 2026-09-02 and 2026-09-04. The
+daily calculation, the engine, accumulation, the output contract and the error taxonomy are
+settled, and no decision in this document is open.
 
-One decision remains open, listed in §13 and marked **OPEN** where it appears, so silence is
-never mistaken for agreement.
+What remains before code is written is reading, not deciding: the published forms of the sine and
+triangle methods, whether Baskerville-Emin is the single sine method under another name, and
+reference values with citations (requirements §9). Those are read when the code that uses them is
+written, so that what is read is what is typed.
 
 **What this document is.** `requirements.md` says what the library must do and why. This says
 how the code is organised to do it — the layers, the modules, their signatures, what each
@@ -102,15 +101,18 @@ published reference values where they exist.
 
 ### `_cutoffs.py` — above the upper threshold (pure)
 
-**Job.** Apply `None`, `"horizontal"`, `"vertical"` or `"intermediate"` to a day's value.
+**Job.** Apply `None`, `"horizontal"` or `"vertical"` to a day's value.
 
 **What it does not do.** It does not infer a cutoff from the presence of an upper threshold.
-`cutoff` is a parameter of its own, and `None` requires `upper is None`.
+`cutoff` is a parameter of its own, and `None` requires `upper is None`. It does not implement
+the intermediate cutoff, which requirements defers.
 
-**Blocked.** The three definitions are read from the primary source before implementation
-(requirements §9), and that reading must confirm one further thing: that no method-and-cutoff
-pair can produce a negative daily value (§4.5). If one can, raise it rather than flooring it
-quietly.
+**Unblocked 2026-09-04.** The definitions were read from UC IPM and are recorded in requirements
+§3.2. That reading was also asked to confirm no method-and-cutoff pair can produce a negative
+daily value, and to raise it rather than floor it quietly if one could. **One could**: the
+intermediate cutoff subtracts the heat above the upper threshold *twice*, so a day whose mean
+exceeds `2 × upper − lower` comes out negative. It is raised, and requirements' answer was to
+defer that cutoff rather than alter a published method or give up §4.5.
 
 ### `_engine.py` — accumulation, ladder, cohorts, crossings (pure)
 
@@ -349,14 +351,13 @@ A day's degree days have a lower bound of zero, so an accumulated total never de
 reason is biological rather than numerical: an insect does not undevelop, so a model whose
 accumulated physiological age can fall is modelling something that does not happen.
 
-**OPEN (§13.1): this is a premise the sources have not yet settled, and it is load-bearing.**
-Requirements defines the intermediate cutoff by subtracting the heat above the upper threshold
-from the day's total, which produces a negative day when that excess is large enough. The
-restatement recorded in requirements §9 defines the same cutoff without subtracting, and never
-goes below zero. Requirements therefore disagrees with itself, the cutoffs are blocked on reading
-UC IPM directly, and this section assumed the non-negative reading without recording that there
-was a choice. The reading blocks implementation anyway, so nothing is lost by waiting for it —
-but the two consequences below are conditional until it happens.
+**True for everything the first release ships, and that took a source reading to establish.**
+The intermediate cutoff subtracts the heat above the upper threshold twice, which goes negative
+once a day's mean exceeds `2 × upper − lower` — 60 °C for a wide thermal window, but 35 °C for a
+narrow one, which is an ordinary summer day. Requirements defers that cutoff for exactly this
+reason (§3.2), so horizontal and vertical are what ship and both are floored at zero by
+construction. Should the intermediate cutoff ever arrive, the two consequences below stop holding
+and the crossing logic is a redesign, not a parameter change — `future-work.md` says so.
 
 Two consequences carry through the whole design. The engine in §5 is unconditionally correct, and
 "the first day it passed the boundary" and "is it past the boundary now" are the same question —
@@ -1287,21 +1288,9 @@ finishes one half and not the other is not shippable on its own.
 
 ## 13. Open decisions
 
-Named so silence is not mistaken for a decision. Each is marked **OPEN** where it appears above.
-
-Three were closed on 2026-09-03 and are recorded where they belong rather than here: the cohort
-path ships in the first release and says in its own documentation what stands behind it (§11.6);
-the carried-attribute argument is `carry_attrs`, and passing an explicit empty list is silent while
-omitting it warns (§9.2); and the xarray floor is settled by measurement rather than opinion
-(§11.2, `probes/findings.md`).
-
-1. **Whether daily values can be negative after all** (§4.5). Decided 2026-09-03 to wait for the
-   primary source rather than choose: requirements defines the intermediate cutoff two
-   incompatible ways in two sections, one of which produces negative days by construction, and
-   `CLAUDE.md` names getting a cutoff definition backwards as an easy and consequential error to
-   make from a secondary source. Reading UC IPM directly is already blocking the cutoffs, so this
-   resolves with it. **Expected to floor at zero; expecting is not reading.** The status line now
-   says so rather than claiming the engine is settled outright.
+**None.** Every decision this document raised has been settled and recorded where it belongs
+rather than in a list here, between 2026-09-02 and 2026-09-04. The section stays so that the next
+one has an obvious home, and so a reader can tell an empty list from a missing one.
 
 Also still undesigned, deliberately: the concrete argument names, which should be fixed once a real
 consumer has called the library — their *ordering* is already settled by every argument after the
