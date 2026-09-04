@@ -1,0 +1,49 @@
+"""Growing degree days and phenology for gridded and point temperature data.
+
+`gddkit` supplies mechanism. The application that consumes it owns every
+biological number: no base temperature, no threshold ladder and no species
+parameter set ships here.
+
+The public surface is still being built. Only the error types are exported so
+far; the daily calculation lives in the private ``_kernels`` module until the
+labelled layer that validates its inputs exists, because a door that computes a
+plausible answer while skipping the unit checks is worse than no door.
+"""
+
+from ._errors import (
+    BiofixNotSupplied,
+    BiofixUnresolved,
+    CallError,
+    CohortStateError,
+    ContractAttributeMissing,
+    DataError,
+    GddkitError,
+    MixedInputTypes,
+    ParameterError,
+    ParameterMismatch,
+    ProvenanceWarning,
+    StageAdvanceWarning,
+    TimeAxisError,
+    Unanswerable,
+    UnitsError,
+    UnknownMethod,
+)
+
+__all__ = [
+    "BiofixNotSupplied",
+    "BiofixUnresolved",
+    "CallError",
+    "CohortStateError",
+    "ContractAttributeMissing",
+    "DataError",
+    "GddkitError",
+    "MixedInputTypes",
+    "ParameterError",
+    "ParameterMismatch",
+    "ProvenanceWarning",
+    "StageAdvanceWarning",
+    "TimeAxisError",
+    "Unanswerable",
+    "UnitsError",
+    "UnknownMethod",
+]
