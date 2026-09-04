@@ -5,7 +5,8 @@
 # Pinned revs below are a starting point; bump them with `pre-commit autoupdate`.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.9
+    rev: v0.16.6        # keep in step with the ruff in [dependency-groups].dev, or the two
+                        # formatters disagree and every commit flips the same lines back
     hooks:
       - id: ruff          # lint (auto-fixes what it safely can)
         args: [--fix]

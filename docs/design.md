@@ -870,6 +870,12 @@ Design decisions this needs:
   what makes the citation mean anything.
 - **The pairing check is not a units check.** Both can be right about units and still be the wrong
   pair. Two failures, two exception types.
+- **The method and the cutoff are required, and requirements §3.4 says why.** Neither is
+  defaulted, because a default is the answer most callers accept without examining it, and both
+  answers are claims about an organism. `cutoff` may be absent only when `upper` is absent; an
+  `upper` with no `cutoff` raises a `ParameterError` naming the two supported cutoffs and what each
+  assumes about development above the threshold. The check belongs here rather than at call time
+  for the reason the pairing check does — a mismatch found mid-season is found too late.
 - **Ladder rules from §5.4 are enforced here**: every requirement greater than zero, and one more
   stage name than requirements.
 
