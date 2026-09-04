@@ -136,6 +136,49 @@ everything shipped. DDRP implements horizontal and vertical and has no
 intermediate cutoff at all, so the platform this design is measured against has
 gone without it for years. `docs/future-work.md` records what it would take.
 
+**The averaging method takes the cutoffs differently, and one of them not at all.**
+Settled 2026-09-04, after reading the sources and measuring the alternatives.
+
+The other five methods fit a curve to the day, so a cutoff is a statement about
+the part of that curve above `upper`. The averaging method fits nothing. It
+knows the day's mean and nothing about how the day was shaped, so it cannot ask
+how long the day spent above a threshold. Every cutoff on it is a proxy for a
+cutoff rather than the same operation, and that has to be said out loud rather
+than hidden behind a shared argument name.
+
+- **`cutoff=None`** — `max(0, mean − base)`. This is the method exactly as Zalom
+  et al. (1983) published it: "This averaging method ignores the upper
+  threshold." It is the honest shape of the method and the one a caller
+  reproducing a published averaging model wants.
+- **`cutoff="horizontal"`** — `max(0, min(mean, upper) − base)`, which is
+  `min(no-cutoff value, upper − base)` exactly rather than approximately. Clamp
+  the mean into the thermal window and subtract the base. This is the default
+  method of the `degday` package, which attributes it to McMaster & Wilhelm
+  (1997) and reports that most studies use it.
+- **`cutoff="vertical"`** — **refused**, raising and naming what is supported.
+  Vertical means no development *for the period* the temperature is above the
+  threshold (Baskerville & Emin 1969), and a mean carries no information about
+  that period. The naive substitute is to score the whole day zero when the day
+  lies entirely above `upper`, which is what USpest and DDRP do; measured over a
+  year of real weather it discards up to the full thermal window on the days it
+  fires, and moves a season by a quarter on a narrow window.
+
+**Why horizontal is defined that way rather than any other.** Every other method
+in this library is bounded by `upper − base` by construction; the averaging
+method with no cutoff is not, and can return more than the whole thermal window
+for a hot day. Clamping the mean is the smallest change that gives `average` the
+one property all the others already have. It is not an attempt to reproduce the
+sine or the triangle, which is unreachable — the averaging method differs from
+them by several per cent even where no cap engages, and that difference is the
+method's own approximation error rather than anything a cutoff can fix.
+
+**The corn variant is not a cutoff and is not included.** Clamping `tmin` and
+`tmax` before averaging — `degday`'s second method — changes cold days, where no
+upper threshold is involved at all, and differs from the two above on 166 to 351
+days out of 366 at every threshold pair measured. It is a distinct method. If a
+consumer needs it, it arrives under its own name in §3.1 rather than hidden
+behind a cutoff argument.
+
 ### 3.3 Numerical cases that must be handled explicitly
 
 Both occur in real gridded data and both fail quietly.
@@ -159,6 +202,73 @@ Both occur in real gridded data and both fail quietly.
   guard the divisor and fall through to it.
 
 Neither warning is ever suppressed. They are guarded at the source.
+
+### 3.4 Neither the method nor the cutoff is defaulted, and the library must say how to choose
+
+**The method and the cutoff are both required. Neither has a default, and the cutoff is not a
+property of the method** — any of the six methods pairs with either cutoff, and nothing in the
+sources ties one to the other.
+
+**The reason is that a default is the answer nearly everybody gets.** Most callers accept a
+default without examining it; that is what a default is for. So defaulting the cutoff would not
+leave the choice with the caller while offering a convenience — it would make the choice, for
+almost every user, silently. A library whose line is that the consuming application owns every
+biological claim cannot make that particular claim on their behalf and call it a convenience.
+
+That the claim is biological is not our reading. Baskerville & Emin (1969) introduced both cutoffs
+and said what separates them: the horizontal one suits an organism whose development above the
+upper threshold "diminishes rather than arrests", the vertical one an organism whose development
+that heat "arrests". Which describes a given insect is a fact about that insect.
+
+The same argument applies to the method, and its default would be more tempting because a
+convention exists. It is refused for the same reason: a caller whose thresholds came from a
+triangle model and who silently got the single sine has a wrong answer that looks right.
+
+**What this means for the parameter object.** The accumulation parameters (§5) are validated on
+construction, so that is where this is enforced. `cutoff` may be absent only when `upper` is
+absent, because with no upper threshold there is no choice to make and so no claim to make. Supply
+an `upper` without a `cutoff` and construction **raises**, naming the two supported cutoffs and
+what each assumes. This is the discipline §6 uses for carried attributes, where leaving an argument
+out and passing an explicit "none" answer different questions.
+
+**More generally: this library defaults nothing that changes a number.** Defaults are for
+arguments whose omission cannot move the output.
+
+**But refusing to choose is not a reason to leave the caller stranded**, and the operational rule
+is far simpler than the biology behind it:
+
+> Use the method and cutoff that the source of your thresholds used.
+
+That follows from §5 rather than from any organism. A stage requirement of 300 degree days is only
+meaningful under the method and cutoff that produced it, which is the same argument that binds the
+two parameter objects to each other. It is a statement about arithmetic, so this library can make
+it.
+
+**Where a source is silent, the field has a convention, and the library may report it as one.**
+UC IPM's models overwhelmingly use the single sine method with a horizontal cutoff, and the
+`degday` package tells its users "you should use the same method that was used to build the
+reference table. When in doubt, use the single-sine method." Repeating that, attributed, is
+reporting what the field does. Adopting it as a default would be this library making the choice
+silently, which is what the paragraph above refuses.
+
+**So the library must ship guidance, and this is a release requirement rather than a nicety.** A
+caller who cannot tell the cutoffs apart will pick one anyway, and a wrong pick produces a
+plausible number rather than an error — the same failure mode as mismatched units, which §6 treats
+as a correctness feature. What is required:
+
+- The `README` carries a short section on choosing a method and a cutoff: the rule above, the
+  convention where a source is silent, and the warning that thresholds do not transfer between
+  methods. It states the rule and cites who says so; it recommends nothing about any species.
+- Each method's documentation names the source it was implemented from, so a caller matching a
+  published model can tell whether they have the right one.
+- Each cutoff's documentation says in one sentence what it assumes about the organism, in
+  Baskerville & Emin's terms.
+- The error raised for an unrecognised method or cutoff lists the valid values, which §10 of
+  `docs/design.md` already requires of it.
+
+None of this is a recommendation about an insect, and the distinction is the same one that governs
+test fixtures: describing what a published model does is reporting, while telling somebody what to
+use for their pest is advice.
 
 ---
 
@@ -423,11 +533,21 @@ never something to coerce.
 Two independent strategies. Both are required and neither alone is sufficient.
 
 **Property-based invariants**, with Hypothesis, covering: monotonicity in
-temperature; zero below the base; agreement between methods where they must
-agree; `NaN` propagation; the zero-amplitude and `arcsin`-boundary cases; the
-cutoff orderings; and, for the engine, that weights sum to one, that a
-remainder carried across a transition equals the remainder discarded plus the
-lag, and that one cohort at age zero reproduces a bare accumulator.
+temperature **under no cutoff and under the horizontal cutoff only**; zero below
+the base; agreement between methods where they must agree; `NaN` propagation;
+the zero-amplitude and `arcsin`-boundary cases; the cutoff orderings; and, for
+the engine, that weights sum to one, that a remainder carried across a
+transition equals the remainder discarded plus the lag, and that one cohort at
+age zero reproduces a bare accumulator.
+
+*(Monotonicity was qualified 2026-09-04; this sentence claimed it without
+qualification and was wrong. **Under the vertical cutoff a day's value is not
+monotonic in temperature**, and it should not be: measured on a base of 10 °C
+and a cap of 20 °C, raising `tmax` past the cap drops the day by 0.62 degree
+days and raising `tmin` past it drops 0.58. That is the cutoff working — heat
+above the threshold arrests development, so a hotter day develops less. An
+invariant asserted where it is false would have been either a failing test or a
+silently narrowed one.)*
 
 **External reference values**, as cited fixtures. Each fixture records the
 source, the parameters it was produced under, and the date it was read. A
