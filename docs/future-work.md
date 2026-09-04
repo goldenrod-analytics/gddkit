@@ -148,6 +148,53 @@ own season starts — not how to compute it.
 
 ---
 
+## The intermediate cutoff
+
+**Status:** out of scope for the first release (`requirements.md` §3.2), decided
+2026-09-04 after reading the definition rather than before.
+
+**What it is.** The third of UC IPM's three upper-threshold cutoffs. Horizontal
+assumes development continues at a constant rate above the upper threshold;
+vertical assumes it stops; intermediate assumes it slows without stopping.
+
+**Why it is deferred, and it is not effort.** UC IPM's definition is that the
+area above the upper threshold is subtracted **twice** from the area above the
+lower threshold — the same statement as a development rate that peaks at the
+upper threshold and then falls linearly, which passes below zero. So this is the
+one method-and-cutoff pair that yields a **negative daily value**, whenever a
+day's mean temperature exceeds `2 × upper − lower`.
+
+That threshold is out of reach for a wide thermal window: 10 °C to 35 °C would
+need a daily mean above 60 °C. It is entirely reachable for a narrow one, where
+25 °C to 30 °C needs only 35 °C. Measured by integrating single sine days: a
+32–42 °C day on thresholds of 25 and 30 gives −2.00 degree days, and a 44–54 °C
+day on 12 and 30 gives −1.00.
+
+**What it would cost.** A negative day means an accumulated total can fall, and
+two properties in `design.md` §4.5 rest on it never doing so — the engine being
+unconditionally correct, and "the first day it passed the boundary" being the
+same question as "is it past the boundary now". The second is what the crossing
+outputs are built on, so admitting this cutoff is a redesign of the crossing
+logic rather than a parameter change.
+
+**Why now is a safe time not to have it.** DDRP offers `average`, `triangle` and
+`triangle_vert` and has no intermediate cutoff anywhere in its source, so the
+platform this design is measured against has run for years without one. UC IPM
+recommends the single sine method with a horizontal cutoff when a model does not
+say which to use. No consumer has asked for it.
+
+**What to do instead of quietly flooring it.** Nothing — floor it and the
+library reports a different number from the published method under the same
+name, which is the failure the whole citation discipline exists to prevent. A
+caller who names this cutoff gets a refusal listing the two that are supported.
+
+**What it would take.** Implementing the arithmetic is easy; that is the trap.
+The work is deciding what an accumulated total that can fall means for every
+output derived from it, and re-deriving the crossing logic without the property
+that made it a single comparison.
+
+---
+
 ## A command-line interface
 
 **Status:** out of scope for the first release (`requirements.md` §2).

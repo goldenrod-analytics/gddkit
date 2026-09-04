@@ -110,12 +110,31 @@ threshold:
 - `None` — no upper threshold (requires `upper is None`)
 - `"horizontal"` — development continues at a constant rate above `upper`
 - `"vertical"` — no development above `upper`
-- `"intermediate"` — degree days above `upper` are subtracted from the total
 
-The three give materially different accumulations wherever temperatures spend
-time above the upper threshold. Getting horizontal and vertical
-backwards is an easy and consequential error, so these definitions are confirmed
-against the primary source before implementation, not asserted from a summary.
+They give materially different accumulations wherever temperatures spend time
+above the upper threshold, and getting the two backwards is an easy and
+consequential error. *(Read from UC IPM on 2026-09-04, which closes the §9 row.
+Verbatim: horizontal "assumes that development continues at a constant rate at
+temperatures in excess of the upper threshold", and mathematically "the area
+above the upper threshold is subtracted from the area above the lower
+threshold"; vertical "assumes that no development occurs when a temperature is
+above the upper threshold".)*
+
+**The intermediate cutoff is out of scope for the first release**, revised
+2026-09-04. It was listed here as a third option, defined as subtracting the
+heat above `upper` from the total. UC IPM's definition subtracts it **twice**,
+which is the same statement as a development rate that peaks at `upper` and then
+falls linearly — and that rate passes below zero. So the intermediate cutoff is
+the one method-and-cutoff pair that produces **negative daily values**, whenever
+a day's mean temperature exceeds `2 × upper − lower`. For a wide thermal window
+that needs an impossible temperature; for a narrow one, 25 °C to 30 °C say, it
+needs 35 °C, which is an ordinary summer day.
+
+A negative day means an accumulated total can fall, which costs §4 two
+properties it currently relies on. Deferring the cutoff keeps them true for
+everything shipped. DDRP implements horizontal and vertical and has no
+intermediate cutoff at all, so the platform this design is measured against has
+gone without it for years. `docs/future-work.md` records what it would take.
 
 ### 3.3 Numerical cases that must be handled explicitly
 
@@ -431,7 +450,6 @@ before implementation.
 | Item | What must be confirmed | Blocks |
 | --- | --- | --- |
 | Baskerville-Emin | Its exact relationship to single sine | §3.1, methods 3 and 6 |
-| Cutoff definitions | Horizontal, vertical, intermediate, against UC IPM | §3.2 |
 | Sine and triangle formulae | The published forms, not a blog restatement | §3.1 |
 | Reference fixtures | Published values with parameters and citation | §8 |
 
@@ -445,10 +463,17 @@ temperatures above the upper threshold as equal to it, so the development rate
 stays constant; vertical stops development completely above it; intermediate lets
 development continue but slow, peaking at the threshold and then falling linearly.
 
-**Neither row closes on that.** The rows name Baskerville & Emin (1969) itself and
-UC IPM, and this is a third party restating both. It is enough to write a test
-list against and not enough to implement from, and "the sine methods" is plural,
-so whether the double sine is also theirs is unanswered.
+**The cutoff row has since closed against UC IPM itself** (below), and the two
+sources agree: "peaking at the threshold and then falling linearly" and
+"subtracted twice" describe the same rate curve. The Baskerville-Emin row stays
+open, because this is a third party restating a 1969 paper nobody here has read,
+and "the sine methods" is plural — whether the double sine is also theirs is
+unanswered. It is enough to write a test list against and not enough to
+implement from.
+
+**Closed 2026-09-04: the cutoff definitions.** Read from UC IPM directly and
+recorded verbatim in §3.2. The reading also established that the intermediate
+cutoff produces negative daily values, which is why §3.2 now defers it.
 
 **Closed 2026-09-03: `prism-climate`'s attribute names.** They were read from
 that package's implementation rather than from its requirements document, and
