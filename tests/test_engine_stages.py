@@ -1,0 +1,283 @@
+"""The stage ladder: where a cumulative total puts a cohort.
+
+Development is one running total and a cohort is a constant added to it, so a
+stage is a range on one number rather than something to track. Nothing is ever
+subtracted, which is why a remainder cannot be discarded at a transition.
+
+The subtle test in this file is the missing-value one. A missing total compares
+false against every boundary, and so does the reversed comparison -- so counting
+boundaries passed returns zero, a perfectly valid stage index, and a masked cell
+reports the first life stage confidently.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import numpy as np
+import pytest
+
+from conftest import INPUT_FORMS, ComputeSpy, is_chunked, to_numpy
+from gddkit import _cohorts, _engine, _errors, _params
+
+REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)  # boundaries at 100, 150, 225, 345
+NAMES = ("first", "second", "third", "fourth", "fifth")
+
+
+def acc() -> _params.AccumulationParams:
+    return _params.AccumulationParams(base=10.0, method="single_sine")
+
+
+def ladder(**overrides) -> _params.StageParams:
+    accumulation = acc()
+    kwargs = {
+        "requirements": REQUIREMENTS,
+        "stage_names": NAMES,
+        "accumulation": accumulation,
+        "derived_against": accumulation.version,
+    }
+    kwargs.update(overrides)
+    return _params.StageParams(**kwargs)
+
+
+def one_cohort(stage="first", banked_age=0.0):
+    return _cohorts.CohortSet(
+        (_cohorts.Cohort(stage=stage, banked_age=banked_age, weight=1.0),), ladder=ladder()
+    )
+
+
+def stage_index(totals, cohorts=None, params=None):
+    return to_numpy(
+        _engine.stage_index(
+            np.asarray(totals, dtype=float), params=params or ladder(), cohorts=cohorts
+        )
+    )
+
+
+# ----------------------------------------------------------- counting boundaries
+
+
+def test_a_total_below_the_first_boundary_is_the_first_stage() -> None:
+    assert list(stage_index([0.0, 50.0, 99.0])) == [0, 0, 0]
+
+
+def test_each_boundary_passed_advances_one_stage() -> None:
+    assert list(stage_index([100.0, 150.0, 225.0, 345.0])) == [1, 2, 3, 4]
+
+
+def test_a_total_above_the_last_boundary_is_the_final_stage() -> None:
+    """The final stage absorbs: no heat takes a cohort out of it."""
+    assert list(stage_index([345.0, 1000.0, 99999.0])) == [4, 4, 4]
+
+
+def test_a_cohort_exactly_on_a_boundary_has_crossed_it() -> None:
+    """The comparison is >=, settled by reading DDRP rather than by choosing.
+
+    Exact landings are not negligible: published thresholds are whole numbers, and
+    a cold spell contributes daily values of exactly zero, so a total that lands
+    on a boundary sits there unchanged for days. Under a strict comparison such a
+    cell would stay a stage behind for the whole cold spell.
+    """
+    assert stage_index([100.0])[0] == 1
+    assert stage_index([99.999999])[0] == 0
+
+
+# ------------------------------------------------------- the missing-value repair
+
+
+def test_a_missing_total_is_unknown_and_not_the_first_stage() -> None:
+    """The failure this whole repair exists to prevent.
+
+    Missing compares false against every boundary, and reversing the comparison
+    does not help -- `missing >= 150` is false and so is `missing < 150`. For a
+    real number exactly one of those is true, so a false here means "no answer"
+    rather than "below the boundary". A boolean cannot carry that, so counting
+    returns zero and the cell arrives as the first life stage.
+    """
+    got = stage_index([5.0, np.nan, 300.0])
+    assert got[0] == 0
+    assert got[1] == _engine.UNKNOWN, "a masked cell was reported as a real stage"
+    assert got[2] == 3
+
+
+def test_the_repair_leaves_every_real_answer_alone() -> None:
+    totals = [0.0, 100.0, 160.0, 350.0]
+    with_hole = [0.0, 100.0, np.nan, 160.0, 350.0]
+    clean = list(stage_index(totals))
+    repaired = list(stage_index(with_hole))
+    assert repaired == [clean[0], clean[1], _engine.UNKNOWN, clean[2], clean[3]]
+
+
+def test_unknown_is_minus_two_in_the_stage_index_as_well_as_in_a_crossing() -> None:
+    """Changed from -1 on 2026-09-06 so the two outputs agree. A caller reads them
+    side by side, and -1 meaning "unknown" in one and "never crossed" in the other
+    is a distinction nothing would flag."""
+    assert _engine.UNKNOWN == -2
+
+
+def test_a_cell_absent_all_season_stays_unknown_all_season() -> None:
+    """Ordinary rather than an error. Every gridded product is absent outside its
+    domain -- ocean, beyond a boundary, outside a mask the caller applied -- and on
+    a continental grid that is a large fraction of the cells."""
+    got = stage_index([np.nan] * 5)
+    assert (got == _engine.UNKNOWN).all()
+
+
+def test_a_cell_missing_from_mid_season_is_unknown_from_there_on() -> None:
+    """Not carried forward at its last known stage, which would be a fill -- and
+    would keep asserting a stage for months on the strength of no data."""
+    got = stage_index([50.0, 120.0, np.nan, np.nan])
+    assert list(got) == [0, 1, _engine.UNKNOWN, _engine.UNKNOWN]
+
+
+def test_the_stage_index_is_an_integer_array() -> None:
+    """A category wearing an integer, not a measurement. Making it floating point
+    to gain a missing value would cost four times the memory, and on a continental
+    grid the unknown cells are most of them."""
+    got = _engine.stage_index(np.array([0.0, 100.0]), params=ladder(), cohorts=one_cohort())
+    assert np.issubdtype(np.asarray(got).dtype, np.integer)
+
+
+# ------------------------------------------------------------------- cohorts
+
+
+def test_one_cohort_at_offset_zero_reproduces_a_bare_accumulator() -> None:
+    """Simple accumulation is this engine with one cohort. It is not a separate
+    function, a fast path, or a simpler sibling."""
+    totals = [0.0, 100.0, 160.0, 350.0]
+    assert list(stage_index(totals, cohorts=one_cohort())) == list(stage_index(totals))
+
+
+def test_a_cohort_with_a_banked_age_reaches_every_boundary_earlier_by_that_amount() -> None:
+    """A cohort that overwintered partly developed starts partway along. One
+    already in the second stage with 30 banked sits at 130 before the season
+    begins, and both advance by the same amount each day."""
+    fresh = one_cohort()
+    started = one_cohort(stage="second", banked_age=30.0)
+    assert stage_index([0.0], cohorts=fresh)[0] == 0
+    assert stage_index([0.0], cohorts=started)[0] == 1
+    assert stage_index([20.0], cohorts=started)[0] == 2  # 130 + 20 reaches 150
+
+
+def test_the_weighted_distribution_sums_to_one_wherever_the_cell_is_known() -> None:
+    cohorts = _cohorts.CohortSet(
+        (
+            _cohorts.Cohort(stage="first", banked_age=0.0, weight=0.25),
+            _cohorts.Cohort(stage="second", banked_age=10.0, weight=0.5),
+            _cohorts.Cohort(stage="third", banked_age=5.0, weight=0.25),
+        ),
+        ladder=ladder(),
+    )
+    got = to_numpy(
+        _engine.stage_distribution(np.array([0.0, 80.0, 200.0]), params=ladder(), cohorts=cohorts)
+    )
+    np.testing.assert_allclose(got.sum(axis=-1), 1.0, atol=1e-12)
+
+
+def test_with_one_cohort_all_the_weight_is_in_one_stage() -> None:
+    """Which is what lets the plain entry point project a distribution to a stage
+    index without computing anything of its own."""
+    got = to_numpy(
+        _engine.stage_distribution(np.array([160.0]), params=ladder(), cohorts=one_cohort())
+    )
+    assert sorted(got[0].tolist()) == [0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def test_a_remainder_crosses_a_transition_because_nothing_is_subtracted() -> None:
+    """Requirements insists a cohort finishing a stage partway through a day
+    carries the excess forward. Nothing is ever subtracted from the running total,
+    so nothing can be discarded and the compounding lag cannot occur.
+
+    A cohort that lands 10 past a boundary is 10 into the next stage, not 0.
+    """
+    got = to_numpy(
+        _engine.stage_distribution(np.array([160.0]), params=ladder(), cohorts=one_cohort())
+    )
+    assert got[0][2] == pytest.approx(1.0)  # 160 is 10 past the boundary at 150
+    still_behind = stage_index([149.0], cohorts=one_cohort())[0]
+    assert still_behind == 1
+
+
+def test_cohorts_in_different_stages_advance_by_the_same_amount() -> None:
+    """Equal advance, different starting points, different finishes. The case the
+    architecture was chosen for."""
+    early = one_cohort(stage="first", banked_age=0.0)
+    late = one_cohort(stage="third", banked_age=0.0)
+    assert stage_index([100.0], cohorts=early)[0] == 1
+    assert stage_index([100.0], cohorts=late)[0] == 3  # 150 + 100 = 250, past 225
+
+
+def test_a_dense_stage_index_refuses_more_than_one_cohort() -> None:
+    """There is no single stage index for a population spread across several.
+
+    The design calls this output "meaningful for one cohort"; asking it of many
+    would have to pick one silently or invent an average of a category. The
+    weighted distribution is the answer for that case.
+    """
+    two = _cohorts.CohortSet(
+        (
+            _cohorts.Cohort(stage="first", banked_age=0.0, weight=0.5),
+            _cohorts.Cohort(stage="third", banked_age=0.0, weight=0.5),
+        ),
+        ladder=ladder(),
+    )
+    with pytest.raises(_errors.GddkitError):
+        _engine.stage_index(np.array([0.0, 100.0]), params=ladder(), cohorts=two)
+
+
+# ------------------------------------------------------------------ warnings
+
+
+def test_clearing_more_than_one_stage_in_a_day_warns_and_never_raises() -> None:
+    """A short stage and a hot day can do this honestly. Whether it is wrong
+    depends on how finely the caller divided their species' development, which is
+    their business rather than ours."""
+    totals = np.array([0.0, 400.0])  # straight past four boundaries
+    with pytest.warns(_errors.StageAdvanceWarning):
+        got = to_numpy(_engine.stage_index(totals, params=ladder(), cohorts=one_cohort()))
+    assert list(got) == [0, 4]
+
+
+def test_the_warning_reports_what_was_observed_and_names_no_cause() -> None:
+    """Not that the ladder is too fine -- that is an inference, and the inference
+    was wrong the first time somebody made it next door."""
+    with pytest.warns(_errors.StageAdvanceWarning) as recorded:
+        _engine.stage_index(np.array([0.0, 400.0]), params=ladder(), cohorts=one_cohort())
+    message = str(recorded[0].message).lower()
+    assert "4" in message, "it must say how many stages were cleared"
+    for inference in ("too fine", "wrong", "should"):
+        assert inference not in message, f"the message names a cause: {inference!r}"
+
+
+def test_advancing_one_stage_at_a_time_does_not_warn() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _engine.stage_index(
+            np.array([0.0, 100.0, 150.0, 225.0, 345.0]), params=ladder(), cohorts=one_cohort()
+        )
+
+
+# --------------------------------------------------------- every input form
+
+
+def test_every_input_form_gives_the_same_stages() -> None:
+    totals = np.array([0.0, 100.0, np.nan, 250.0, 400.0])
+    results = {
+        name: to_numpy(_engine.stage_index(form(totals), params=ladder(), cohorts=one_cohort()))
+        for name, form in INPUT_FORMS.items()
+    }
+    for name, values in results.items():
+        np.testing.assert_array_equal(
+            values, results["plain"], err_msg=f"{name} disagrees with the plain-array result"
+        )
+
+
+@pytest.mark.parametrize("form_name", ["chunked", "labeled_chunked"])
+def test_a_chunked_input_is_never_evaluated(form_name: str) -> None:
+    totals = np.array([0.0, 100.0, np.nan, 250.0, 400.0])
+    with ComputeSpy() as spy:
+        got = _engine.stage_index(
+            INPUT_FORMS[form_name](totals), params=ladder(), cohorts=one_cohort()
+        )
+    assert not spy.evaluated
+    assert is_chunked(got)

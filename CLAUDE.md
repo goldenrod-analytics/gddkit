@@ -107,8 +107,15 @@ and say why. A reversal without its reasoning reads as an inconsistency to the n
 
 ### Write for the reader
 
-All prose — documentation, reviews, pull request descriptions, commit messages — follows
-`writing_style.md`: plain language, no long noun strings, active voice.
+All prose — documentation, reviews, pull request descriptions, commit messages, **and
+answers given in conversation** — follows `writing_style.md`: plain language, no long
+noun strings, active voice, and concrete examples rather than narrative alone when
+explaining a calculation, an output, or a choice between designs.
+
+Conversation is included deliberately. It is the largest volume of prose here and the
+only kind nobody reviews before it is read, and it is where decisions actually get
+made — so an answer that is hard to follow produces a decision made on a misreading
+rather than merely costing a re-read.
 
 ---
 
