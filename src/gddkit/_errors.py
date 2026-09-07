@@ -21,6 +21,7 @@ __all__ = [
     "BiofixNotSupplied",
     "BiofixUnresolved",
     "CallError",
+    "CohortCountWarning",
     "CohortStateError",
     "ContractAttributeMissing",
     "DataError",
@@ -117,6 +118,15 @@ class ProvenanceWarning(UserWarning):
 
     Shares the sibling package's name deliberately, so the pair reads the same
     way to a consumer of both.
+    """
+
+
+class CohortCountWarning(UserWarning):
+    """More cohorts were supplied than this library expects.
+
+    Not an error: the one good reason to ask for fifty is checking that eight was
+    enough. But the work is boundaries x cohorts x days, and the ladder is a step
+    function, so a finer discretisation converges rather than improving.
     """
 
 

@@ -664,6 +664,23 @@ the caller runs the engine once and hands a crossing date back in as the biofix 
 That is composition a caller can already do, so the resolver takes such a value rather than
 computing it.
 
+**Why a stage would be absent from the ladder that anchors it**, which this section used to leave
+unsaid and which nobody could reconstruct from it: the two runs are under **different base
+temperatures**. Note before reading on that this composition works at a single point only — a first
+run yields a crossing date per cell and `accumulate` takes one start for the whole array — so it is
+a narrow escape hatch rather than per-stage base temperatures, which remain unimplemented. A parameter set carries one base, so a species whose early stage develops on a
+different threshold from its later ones is two parameter sets rather than one, and the first run's
+stage belongs to the first ladder. Requirements §5 carries the full argument, including why the
+handoff being a date rather than a banked age is what makes it work at all.
+
+That gives the rule a check the other two kinds have no equivalent of. **If the stage a
+preceding-stage rule names is present in the ladder it is paired with, construction raises**, since
+the design above says that case is a boundary rather than an anchor. Anchoring there as well would
+start accumulation after heat the ladder's requirements assume is present, pulling every later date
+earlier by the whole of that stage — an error in one direction that nothing downstream would
+question. The check lives where the stage parameters are constructed, because that is where the
+ladder and the accumulation parameters first meet.
+
 **Accumulation begins at the biofix by starting there, not by zeroing what came before.**
 `accumulate` takes a `start` and slices to it internally, so the result begins at the biofix and
 the earlier days are absent from the answer. That is the correct reading rather than a
