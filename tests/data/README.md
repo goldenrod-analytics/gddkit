@@ -23,10 +23,23 @@ first kind.
 | `espartoa_weather_2020.csv` | input data | the weather those results were computed from |
 | `zalom_1983_table7.csv` | cited external | all four sine and triangle methods, six cases, both thresholds — published for validation |
 | `single_sine_snyder_table.csv` | cited external | single sine, base between the day's minimum and maximum, no upper threshold |
+| `ddrp_cohort_tables.csv` | cited external | DDRP's own published per-cohort tables — emergence times and population weights, five species, both distribution shapes |
+| `ddrp_lbam_params.csv` | cited external | DDRP's published parameter set for light brown apple moth, for the translation check |
+| `prism_salinas_2019_2020.csv` | input data | 150 days of real 4 km PRISM weather for nine cells at Salinas, California, the grid DDRP runs on |
 | `method_definitions_read.md` | source reading | the formulas and cutoff definitions read from primary and secondary sources, with what each one closes and what it leaves open |
 
 `method_definitions_read.md` holds no expected values. It records what was read, verbatim, so that
 nobody has to re-derive from memory which source said what — and so the gaps are visible as gaps.
+
+**The two DDRP files cover the cohort machinery and the parameter translation.** Their note,
+`ddrp_lbam_2026.md`, says at length what that leaves open.
+
+**`prism_salinas_2019_2020.csv` is the only real gridded weather here**, and it is the one fixture
+that puts a whole calculation up against somebody else's published answer: DDRP's 823 Celsius
+degree days at Salinas over a stated winter, reproduced to within half a per cent. It was fetched
+once with the sibling package `prism-climate` and saved, because this library must never fetch and
+a test that reached the network would not be repeatable. PRISM's terms of use permit the extract to
+be here and require a citation; both are recorded in `prism_salinas_2019_2020.md`.
 
 **Start with the UC IPM year.** It is a full season of real weather with UC IPM's own answers for
 every method and cutoff — roughly 2,900 values, from the calculator practitioners actually compare
