@@ -260,7 +260,20 @@ returning a union gives every consumer a union return, and strict type checking 
 cast at every call site — which makes shipping types nearly worthless. Three declarations over
 one implementation.
 
-**`time` is the only input dimension this library names.** Every other one is carried through
+**`time` is the only input dimension this library names, and it is found by that name.** Until
+2026-09-07 this was true of the design and false of the code, which read `dims[0]` throughout and
+named `time` nowhere. A grid held as `(y, x, time)` — the ordering half of all gridded products
+use, and what any `transpose` or `stack` produces — was refused with a message about the time axis
+not being in ascending order, which was a statement about the `y` coordinate. A plain array laid
+out `(cell, time)` accumulated across cells and said nothing at all.
+
+The labelled layer now finds the dimension by name and puts it first before anything else runs, so
+the layers below keep their positional assumption and are right about it. A labelled array with no
+dimension named `time` is refused, naming the dimensions it does have. A plain array cannot be
+helped — there is nothing to consult — so the warning that already fires there says that the first
+axis must be time.
+
+Every other dimension is carried through
 untouched: the arithmetic is elementwise, so a dimension comes out with the shape it went in with,
 and no code here mentions `y`, `x`, `point` or `member` or asks how many of them there are. A grid,
 one point, fifty points and an ensemble take the same path, because nothing was written that could
@@ -571,6 +584,14 @@ Arithmetic is the only kind of operation that carries a missing value through, a
 above discarded it by returning a boolean. `np.where` would do the same job and is excluded by
 §4.1.
 
+**Both stage outputs use this same spelling, and for a while only one of them did.** The weighted
+distribution multiplied each share by whether the cell was known, which sends an absent cell to
+zero rather than to missing — and zero is a number a caller will believe. On a gridded product it
+is also the ordinary state of most of the array, since every cell outside the domain is absent, so
+"do the weights sum to one" answered False for the sea. Corrected 2026-09-07. A test now asserts
+that the distribution and the stage index agree about which days have no answer, because two
+spellings of one repair is how they drifted apart in the first place.
+
 **The cell comes back missing, not held at its last known stage.** Carrying a stage forward would
 be a fill, which requirements refuses, and it would keep asserting a stage for months on the
 strength of no data.
@@ -797,9 +818,31 @@ The count is never a sentinel in the sense `pitfalls.md` warns about: a day numb
 negative, so neither reserved value reuses anything the data could produce. **The final day never
 stands in for anything.**
 
-**The output always carries a boundary dimension**, even when one boundary was asked for. Never
-let the shape of an answer depend on how many things were requested, because the single-item
-branch is the one nobody exercises.
+**The output always carries a cohort dimension and a boundary dimension**, both of them even at
+length one. Never let the shape of an answer depend on how many things were requested, because the
+single-item branch is the one nobody exercises.
+
+**The cohort axis was added on 2026-09-07, correcting a bug rather than adding a feature.** Both
+crossing functions read `positions(...)[0]` and answered for the first cohort alone, discarding the
+rest of the population silently. That line is correct in `stage_index`, where a refusal runs ahead
+of it and guarantees there is only one; copied here with nothing ahead of it, it meant "first"
+rather than "only". Refusing several cohorts, as `stage_index` does, was considered and rejected:
+`stage_index` refuses because a population spread across stages has no single stage, whereas a
+crossing day per cohort is perfectly well defined. Refusing would have declined a question the
+library can answer.
+
+The rows are in the order the `CohortSet` holds them, and the output carries `cohort_offsets` and
+`cohort_weights` in that same order, so the rows can be interpreted without keeping the `CohortSet`
+beside the array.
+
+**A boundary a double-curve method never reaches says "never crossed", not "unknown".** Such a
+method reads the following day's minimum, so the last day of any series has no successor and its
+value is missing by construction; the cumulative sum carries that to the last total. Testing the
+whole series for a gap therefore found one every time, and "never crossed" was unreachable for
+half the supported methods. The exclusion is structural — the library knows the method, so it knows
+exactly one day is undescribable — and deliberately not observational. Ignoring a trailing run of
+missing values would also work on the obvious example and would report "this stage does not occur
+here" for a season still in progress, which is the error the three answers exist to prevent.
 
 ### 7.3 Event crossings are a separate answer, not a separate computation
 

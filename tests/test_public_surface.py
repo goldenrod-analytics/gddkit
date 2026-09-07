@@ -68,7 +68,10 @@ def test_the_whole_sequence_runs_on_plain_arrays() -> None:
 
     assert len(to_numpy(daily)) == len(TMIN)
     assert list(to_numpy(index)) == [0, 0, 0, 0, 1, 2, 2, 3]
-    assert list(to_numpy(first)) == [4, 5, 7]
+    # One cohort still gets a cohort axis, so the crossings are a row rather than
+    # a bare list. The single-item case is the branch nobody exercises otherwise.
+    assert to_numpy(first).shape == (1, 3)
+    assert list(to_numpy(first)[0]) == [4, 5, 7]
 
 
 def test_the_whole_sequence_runs_on_labelled_arrays() -> None:
@@ -316,3 +319,93 @@ def test_the_span_describes_the_result_rather_than_the_input() -> None:
     assert len(cumulative_gdd) == len(TMIN) - start
     assert cumulative_gdd.attrs["day_count"] == len(TMIN) - start
     assert cumulative_gdd.attrs["time_span"].startswith("2026-03-04")
+
+
+# ------------------------------------------- the cohort axis, and reading it
+
+
+def two_cohort_set(stage_params):
+    return gddkit.CohortSet(
+        (
+            gddkit.Cohort(stage="larva", banked_age=6.0, weight=0.4),
+            gddkit.Cohort(stage="egg", banked_age=0.0, weight=0.6),
+        ),
+        stage_params=stage_params,
+    )
+
+
+def labelled_cumulative(stage_params):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        daily = gddkit.daily_gdd(labelled(TMIN), labelled(TMAX), accumulation=acc(), carry_attrs=[])
+        return gddkit.accumulate(daily, accumulation=acc(), carry_attrs=[])
+
+
+def test_a_labelled_crossing_names_its_cohort_and_boundary_dimensions() -> None:
+    """Named, so a caller selects by name rather than counting axes -- which is
+    the whole reason the labelled path exists."""
+    stage_params = stages_of()
+    got = gddkit.crossings(
+        labelled_cumulative(stage_params),
+        stage_params=stage_params,
+        cohorts=two_cohort_set(stage_params),
+        carry_attrs=[],
+    )
+    assert got.dims[:2] == ("cohort", "boundary"), f"got {got.dims}"
+
+
+def test_a_crossing_carries_the_offsets_and_weights_of_its_rows() -> None:
+    """The rows are meaningless without them, and requiring the caller to keep
+    the CohortSet beside the array is the thing attributes exist to avoid.
+
+    In row order, so zipping them is correct rather than nearly correct.
+    """
+    stage_params = stages_of()
+    cohorts = two_cohort_set(stage_params)
+    got = gddkit.crossings(
+        labelled_cumulative(stage_params),
+        stage_params=stage_params,
+        cohorts=cohorts,
+        carry_attrs=[],
+    )
+    assert got.attrs["cohort_offsets"] == list(cohorts.offsets)
+    assert got.attrs["cohort_weights"] == list(cohorts.weights)
+    assert len(got.attrs["cohort_offsets"]) == got.sizes["cohort"]
+
+
+def test_one_cohort_still_reports_its_offset_and_weight() -> None:
+    """The single-cohort case takes the same branch, so it cannot rot."""
+    stage_params = stages_of()
+    got = gddkit.crossings(
+        labelled_cumulative(stage_params), stage_params=stage_params, carry_attrs=[]
+    )
+    assert got.attrs["cohort_offsets"] == [0.0]
+    assert got.attrs["cohort_weights"] == [1.0]
+
+
+def test_the_event_output_carries_the_same_cohort_description() -> None:
+    stage_params = stages_of()
+    cohorts = two_cohort_set(stage_params)
+    got = gddkit.event_crossings(
+        labelled_cumulative(stage_params),
+        stage_params=stage_params,
+        cohorts=cohorts,
+        carry_attrs=[],
+    )
+    assert got.dims[:2] == ("cohort", "event"), f"got {got.dims}"
+    assert got.attrs["cohort_offsets"] == list(cohorts.offsets)
+
+
+def test_a_crossing_does_not_claim_to_be_a_day_number() -> None:
+    """It is a count from the accumulation start, so 0 is the first day and 3 is
+    the fourth. "Day number" reads as an ordinal and is off by one from what the
+    value means -- a misreading that happened in review.
+    """
+    for function in (gddkit.crossings, gddkit.event_crossings):
+        # Collapsed, because the phrase is wrapped across lines in the source and
+        # a test that breaks on rewrapping is a test about formatting.
+        documented = " ".join((function.__doc__ or "").lower().split())
+        assert "day number" not in documented, (
+            f"{function.__name__} still describes its values as day numbers"
+        )
+        assert "days since accumulation started" in documented

@@ -39,7 +39,7 @@ from ._errors import (
     UnitsError,
 )
 
-__all__ = ["Contract", "check_time_axis", "position_of", "read_contract"]
+__all__ = ["Contract", "check_time_axis", "position_of", "TIME_NAME", "read_contract", "time_dim"]
 
 #: The neutral name, and the source-prefixed one it bridges to.
 #:
@@ -54,6 +54,11 @@ _DAY_DEFINITION_NAMES: Final = ("day_definition", "prism_day_definition")
 #: Read and reconstructed rather than carried, so they are not offered to a
 #: caller as provenance they could ask to keep.
 _CONTRACT_ATTRS: Final = frozenset({"units", *_DAY_DEFINITION_NAMES})
+
+#: The one input dimension this library names. The design always said so; the
+#: code identified it by position instead, which is the disagreement this
+#: constant closes.
+TIME_NAME: Final = "time"
 
 _ONE_DAY: Final = np.timedelta64(1, "D")
 
@@ -136,12 +141,39 @@ def read_contract(*arrays: Any) -> Contract:
     return Contract(units=seen_units[0], day_definition=seen_days[0])
 
 
+def time_dim(array: Any) -> str:
+    """The name of the time dimension, found by name and never by position.
+
+    **This used to read ``array.dims[0]``.** Half of all gridded products are
+    laid out ``(y, x, time)``, and any ``transpose`` or ``stack`` produces that
+    ordering too; such an array was refused with a message saying the time axis
+    was not in ascending order, which was a statement about the ``y``
+    coordinate. Nothing in any document said time had to come first, so a caller
+    had no way to learn the rule except by meeting a wrong answer.
+
+    A labelled array carries names, so it can simply be asked. Refusing when the
+    name is absent is the honest end of that: the alternative is checking
+    whichever dimension happened to come first and reporting a confusing failure
+    about it.
+    """
+    if TIME_NAME in array.dims:
+        return TIME_NAME
+    present = ", ".join(repr(name) for name in array.dims) or "none"
+    raise TimeAxisError(
+        f"this input has no dimension named {TIME_NAME!r}; its dimensions are "
+        f"{present}. The time axis is found by name rather than by position, so a "
+        f"grid held as (y, x, time) reads correctly -- but a dimension this library "
+        f"cannot identify would be checked and accumulated as though it were time. "
+        f"Rename the time dimension to {TIME_NAME!r}."
+    )
+
+
 def _time_values(array: Any) -> np.ndarray:
-    dim = array.dims[0]
+    dim = time_dim(array)
     if dim not in array.coords:
         raise TimeAxisError(
-            f"the input has no coordinate on its first dimension ({dim!r}), so its "
-            f"time axis cannot be checked"
+            f"the input has no coordinate on its {dim!r} dimension, so its time "
+            f"axis cannot be checked"
         )
     return np.asarray(array.coords[dim].values)
 
@@ -360,11 +392,23 @@ def distribution_attrs(*, stage_names: tuple[str, ...]) -> dict[str, Any]:
     }
 
 
-def crossing_attrs(*, names: tuple[str, ...], anchored_in: tuple[str, ...] = ()) -> dict[str, Any]:
+def crossing_attrs(
+    *,
+    names: tuple[str, ...],
+    anchored_in: tuple[str, ...] = (),
+    cohort_offsets: tuple[float, ...] = (),
+    cohort_weights: tuple[float, ...] = (),
+) -> dict[str, Any]:
     """Days since the accumulation start, with what the two reserved values mean.
 
-    A day number cannot be negative, so neither reserved value reuses anything
-    the data could produce, and the final day never stands in for anything.
+    A count cannot be negative, so neither reserved value reuses anything the
+    data could produce, and the final day never stands in for anything.
+
+    **The cohorts are described here because the rows are meaningless without
+    them.** The output carries one row per cohort, and asking the caller to keep
+    the ``CohortSet`` beside the array to interpret them is the thing attributes
+    exist to avoid. They are listed in row order, so zipping is correct rather
+    than nearly correct.
     """
     attrs: dict[str, Any] = {
         "units": "day",
@@ -372,6 +416,8 @@ def crossing_attrs(*, names: tuple[str, ...], anchored_in: tuple[str, ...] = ())
         "flag_values": [-1, -2],
         "flag_meanings": "never_crossed unknown",
         "crossing_names": list(names),
+        "cohort_offsets": list(cohort_offsets),
+        "cohort_weights": list(cohort_weights),
     }
     if anchored_in:
         attrs["anchored_in_stage"] = list(anchored_in)

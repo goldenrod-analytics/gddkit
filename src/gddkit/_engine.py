@@ -31,6 +31,7 @@ from typing import Any, Final
 
 import numpy as np
 
+from . import _kernels
 from ._biofix import FIRST_DAY
 from ._cohorts import CohortSet
 from ._errors import (
@@ -104,9 +105,12 @@ def accumulate(
         # apart from a correct one, and the guarantee moves to the caller.
         warnings.warn(
             "this input carries no dates, so its time axis was not checked. "
-            "Accumulation assumes consecutive daily values, in order, with none "
-            "skipped or duplicated -- a skipped week accumulates as though the "
-            "days ran on. Pass a labelled array to have that checked.",
+            "Accumulation assumes the first axis is time, and that its values are "
+            "consecutive daily ones, in order, with none skipped or duplicated. "
+            "An array laid out (cell, time) accumulates across cells instead, and "
+            "nothing in a plain array can reveal that -- a skipped week likewise "
+            "accumulates as though the days ran on. Pass a labelled array, whose "
+            "time dimension is found by name, to have both checked.",
             UncheckedTimeAxisWarning,
             stacklevel=2,
         )
@@ -147,13 +151,13 @@ def accumulate(
     return doubled.cumsum(axis=_TIME_AXIS)
 
 
-def _positions(stage_params: StageParams, cohorts: CohortSet | None) -> tuple[float, ...]:
+def positions(stage_params: StageParams, cohorts: CohortSet | None) -> tuple[float, ...]:
     if cohorts is None:
         return (0.0,)
     return cohorts.offsets
 
 
-def _weights(cohorts: CohortSet | None) -> tuple[float, ...]:
+def weights(cohorts: CohortSet | None) -> tuple[float, ...]:
     if cohorts is None:
         return (1.0,)
     return cohorts.weights
@@ -206,7 +210,7 @@ def stage_index(
     value added back where it is not. That is arithmetic and comparison only;
     ``np.where`` would do the same job and is excluded.
     """
-    offsets = _positions(stage_params, cohorts)
+    offsets = positions(stage_params, cohorts)
     if len(offsets) > 1:
         raise CallError(
             f"a dense stage index is meaningful for one cohort, and {len(offsets)} "
@@ -237,18 +241,23 @@ def stage_distribution(
     Returned with a stage axis last, so a caller indexes it by the ladder's names.
     """
     boundaries = stage_params.boundaries
-    offsets = _positions(stage_params, cohorts)
-    weights = _weights(cohorts)
-    known = _known(cumulative_gdd)
+    offsets = positions(stage_params, cohorts)
+    shares = weights(cohorts)
 
     planes = []
     for stage in range(len(boundaries) + 1):
         share = None
-        for offset, weight in zip(offsets, weights, strict=True):
+        for offset, weight in zip(offsets, shares, strict=True):
             counted = _count_passed(cumulative_gdd, boundaries, offset)
             here = (counted == stage) * weight
             share = here if share is None else share + here
-        planes.append(share * known)
+        # `share * known` sends an absent cell to zero, which is a number a
+        # caller will believe -- and on a gridded product it is the ordinary
+        # state of every cell outside the domain, so "do the weights sum to one"
+        # answers False for the sea. Adding `total - total` is zero wherever the
+        # total is real and missing wherever it is not, which is the idiom the
+        # stage index already uses for the same repair.
+        planes.append(share + (cumulative_gdd - cumulative_gdd))
 
     return _stack_last(planes, cumulative_gdd)
 
@@ -290,10 +299,42 @@ def _warn_if_a_cohort_clears_several_stages(counted: Any, stage_params: StagePar
         )
 
 
-def _crossing_day(cumulative_gdd: Any, target: float, offset: float) -> Any:
+def _structural_tail(stage_params: StageParams) -> int:
+    """Days at the end of a series the method cannot describe.
+
+    A double-curve method reads the following day's minimum, so the last day of
+    any series has no successor and its value is missing by construction. That
+    is not a hole in the weather record, and treating it as one made "never
+    crossed" unreachable for every double-method run -- the answer became
+    "unknown" for every boundary a cell had not reached.
+
+    **Structural rather than observational, deliberately.** The tempting version
+    ignores a trailing run of missing values, which also passes the obvious test.
+    But a season still in progress ends in missing values too, and reporting
+    "this stage does not occur here" for one of those is exactly the error the
+    three answers exist to prevent. The library knows the method, so it knows
+    that precisely one day is undescribable, and excludes that one.
+    """
+    return 1 if stage_params.accumulation.method in _kernels.DOUBLE_METHODS else 0
+
+
+def _describable(cumulative_gdd: Any, structural_tail: int) -> Any:
+    """The stretch of the series a gap could honestly hide in."""
+    if not structural_tail or not cumulative_gdd.ndim:
+        return cumulative_gdd
+    if cumulative_gdd.shape[_TIME_AXIS] <= structural_tail:
+        # Nothing would be left to judge, so the whole series stands and a total
+        # that is missing throughout stays unknown rather than never crossed.
+        return cumulative_gdd
+    return cumulative_gdd[:-structural_tail]
+
+
+def _crossing_day(
+    cumulative_gdd: Any, target: float, offset: float, structural_tail: int = 0
+) -> Any:
     """The first day this total reached ``target``, or a reserved value.
 
-    Three answers, so two reserved values. A day number cannot be negative, so
+    Three answers, so two reserved values. A day count cannot be negative, so
     neither reuses anything the data could produce, and the final day never
     stands in for anything.
     """
@@ -304,7 +345,8 @@ def _crossing_day(cumulative_gdd: Any, target: float, offset: float) -> Any:
         else passed.argmax(dim=passed.dims[_TIME_AXIS])
     )
     ever = _reduce_any(passed)
-    hole = _reduce_any(cumulative_gdd != cumulative_gdd)
+    describable = _describable(cumulative_gdd, structural_tail)
+    hole = _reduce_any(describable != describable)
 
     # crossed -> the day; not crossed and no hole -> never; not crossed with a
     # hole -> unknown, because it may have crossed inside the gap.
@@ -332,14 +374,32 @@ def crossings(
     differencing consecutive ones gives how long each stage lasted, and that is
     always valid -- which is exactly what is not true of events.
 
-    The output always carries a boundary axis, even for one boundary, because a
-    shape that depends on how many things were requested puts the single-item
-    case in the branch nobody exercises.
+    The output carries a cohort axis and a boundary axis, both of them even at
+    length one, because a shape that depends on how many things were requested
+    puts the single-item case in the branch nobody exercises.
+
+    **Every cohort is answered, and that is the whole point.** This used to read
+    ``positions(...)[0]`` and report for the first cohort alone. That line is
+    correct in :func:`stage_index`, where a refusal runs ahead of it and
+    guarantees there is only one; copied here with nothing ahead of it, it meant
+    "first" rather than "only" and silently discarded the rest of the population.
     """
-    offset = _positions(stage_params, cohorts)[0]
+    offsets = positions(stage_params, cohorts)
+    tail = _structural_tail(stage_params)
     return _stack_first(
-        [_crossing_day(cumulative_gdd, boundary, offset) for boundary in stage_params.boundaries],
+        [
+            _stack_first(
+                [
+                    _crossing_day(cumulative_gdd, boundary, offset, tail)
+                    for boundary in stage_params.boundaries
+                ],
+                cumulative_gdd,
+                dim="boundary",
+            )
+            for offset in offsets
+        ],
         cumulative_gdd,
+        dim="cohort",
     )
 
 
@@ -357,14 +417,22 @@ def event_crossings(
     neither ordered nor complete, several can sit inside one stage, and
     differencing a merged axis would look like stage durations and would not be.
     """
-    offset = _positions(stage_params, cohorts)[0]
+    offsets = positions(stage_params, cohorts)
+    tail = _structural_tail(stage_params)
     targets = [
         stage_params.boundary_before(event.stage) + event.offset for event in stage_params.events
     ]
     return _stack_first(
-        [_crossing_day(cumulative_gdd, target, offset) for target in targets],
+        [
+            _stack_first(
+                [_crossing_day(cumulative_gdd, target, offset, tail) for target in targets],
+                cumulative_gdd,
+                dim="event",
+            )
+            for offset in offsets
+        ],
         cumulative_gdd,
-        empty_length=len(stage_params.events),
+        dim="cohort",
     )
 
 
@@ -386,14 +454,14 @@ def _to_plain(array: Any) -> Any:
     return array
 
 
-def _stack_first(planes: list[Any], like: Any, empty_length: int | None = None) -> Any:
+def _stack_first(planes: list[Any], like: Any, *, dim: str) -> Any:
     if not planes:
         shape = (0,) + tuple(np.asarray(_to_plain(like)).shape[1:])
         return np.zeros(shape, dtype=np.int64)
     if _is_labelled(planes[0]):
         import xarray
 
-        return xarray.concat(planes, dim="boundary")
+        return xarray.concat(planes, dim=dim)
     if type(planes[0]).__module__.startswith("dask"):
         import dask.array
 
