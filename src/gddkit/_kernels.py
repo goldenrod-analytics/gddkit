@@ -35,7 +35,7 @@ import numpy as np
 from . import _cutoffs
 from ._errors import UnknownMethod
 
-__all__ = ["METHODS", "daily"]
+__all__ = ["DOUBLE_METHODS", "METHODS", "daily"]
 
 #: Dispatched on a string. Methods are functions and there is no registry: the
 #: whole set is on the order of 150 lines, and the machinery should match that
@@ -49,7 +49,7 @@ METHODS: tuple[str, ...] = (
     "baskerville_emin",
 )
 
-_DOUBLE_METHODS = frozenset({"double_triangle", "double_sine"})
+DOUBLE_METHODS = frozenset({"double_triangle", "double_sine"})
 
 #: Floors a divisor that would otherwise be zero. Every ratio guarded by it is
 #: bounded by construction, so this can be the smallest normal float without
@@ -232,7 +232,7 @@ def daily(
         else (_triangle_area)
     )
 
-    if method not in _DOUBLE_METHODS:
+    if method not in DOUBLE_METHODS:
         # Baskerville & Emin 1969 present one method and it is the single sine,
         # so "baskerville_emin" is an alias rather than a sixth implementation.
         return _floor_at_zero(area(tmin, tmax, base, upper, cutoff))

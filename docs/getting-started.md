@@ -184,14 +184,23 @@ Stage boundaries and events come back as **separate answers**:
 
 ```python
 gddkit.crossings(cumulative_gdd, stage_params=stage_params, carry_attrs=[])
-# [4 5 7]        first day each boundary was passed
+# [[4 5 7]]      one row per cohort, one column per boundary
 
 gddkit.event_crossings(cumulative_gdd, stage_params=stage_params, carry_attrs=[])
-# [3 4 6]        first day each event was passed
+# [[3 4 6]]      one row per cohort, one column per event
 ```
 
-Both are **day numbers counted from where accumulation started**, not dates. Add
-the count to your start date to get a calendar day.
+**The rows are cohorts.** There is one here because no cohorts were passed, which
+means a single fresh one — and the axis is there even so, because an answer whose
+shape depends on how many things you asked for puts the one-item case in the
+branch nobody exercises. Pass several cohorts and you get several rows, in the
+order your `CohortSet` holds them. The output carries `cohort_offsets` and
+`cohort_weights` in that same order, so you can read the rows without keeping the
+`CohortSet` beside the array.
+
+**The values are days counted from where accumulation started**, not dates and
+not ordinals: `0` is the first day and `3` is the fourth. Add the count to your
+start date to get a calendar date — `4` above is four days after the start.
 
 They stay separate because they carry different guarantees. Stage boundaries are
 ordered and complete, so differencing consecutive crossings gives how long each

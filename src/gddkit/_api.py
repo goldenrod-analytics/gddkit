@@ -56,24 +56,45 @@ def _require_one_kind(*arrays: Any) -> bool:
     return kinds.pop() if kinds else False
 
 
-def _prepare(*arrays: Any) -> tuple[bool, _labeled.Contract | None]:
-    """Route, and on the labelled path read the contract and check the axis."""
+def _time_first(array: Any) -> Any:
+    """Put time at position 0, so every layer below can assume it is there.
+
+    The arithmetic and the engine identify the time axis positionally, and that
+    is a reasonable thing for them to do -- they run on plain arrays too, where
+    there is nothing else to go on. What was wrong was leaving the assumption
+    unmet: a labelled grid held as ``(y, x, time)`` reached them with ``y`` in
+    the position they read as time.
+
+    So the labelled layer settles it once, here, by name. Transposing is lazy,
+    so a chunked input is not evaluated, and the output's dimension order is
+    then the same whichever way the caller held their data.
+    """
+    dim = _labeled.time_dim(array)
+    if array.dims[0] == dim:
+        return array
+    return array.transpose(dim, ...)
+
+
+def _prepare(*arrays: Any) -> tuple[bool, _labeled.Contract | None, tuple[Any, ...]]:
+    """Route, and on the labelled path read the contract, check the axis, and
+    put time first."""
     is_labelled = _require_one_kind(*arrays)
     if not is_labelled:
-        return False, None
+        return False, None, arrays
     present = [array for array in arrays if array is not None]
     contract = _labeled.read_contract(*present)
     for array in present:
         _labeled.check_time_axis(array)
-    return True, contract
+    ordered = tuple(None if array is None else _time_first(array) for array in arrays)
+    return True, contract, ordered
 
 
 def _has_time_coord(array: Any) -> bool:
-    return bool(array.dims) and array.dims[0] in array.coords
+    return _labeled.TIME_NAME in getattr(array, "dims", ()) and (_labeled.TIME_NAME in array.coords)
 
 
 def _time_span(array: Any) -> tuple[str, int]:
-    dates = np.asarray(array.coords[array.dims[0]].values).astype("datetime64[D]")
+    dates = np.asarray(array.coords[_labeled.TIME_NAME].values).astype("datetime64[D]")
     return f"{dates[0]}/{dates[-1]}", int(dates.size)
 
 
@@ -128,7 +149,7 @@ def daily_gdd(
     would compute the single-curve method and report it under the double one's
     name. The last day of a series has no successor and gets a missing value.
     """
-    is_labelled, contract = _prepare(tmin, tmax, tmin_next)
+    is_labelled, contract, (tmin, tmax, tmin_next) = _prepare(tmin, tmax, tmin_next)
 
     result = _kernels.daily(
         tmin,
@@ -170,7 +191,7 @@ def accumulate(
     biofix rule is refused, because that would accumulate from whatever day the
     array happens to begin.
     """
-    is_labelled, contract = _prepare(daily)
+    is_labelled, contract, (daily,) = _prepare(daily)
     result = _engine.accumulate(daily, accumulation=accumulation, start=start)
     if not is_labelled:
         return result
@@ -205,7 +226,7 @@ def _staged(
     compute: Any,
     described: dict[str, Any],
 ) -> Any:
-    is_labelled, contract = _prepare(cumulative_gdd)
+    is_labelled, contract, (cumulative_gdd,) = _prepare(cumulative_gdd)
     result = compute(cumulative_gdd)
     if not is_labelled:
         return result
@@ -282,12 +303,21 @@ def crossings(
     carry_attrs: list[str] | None = None,
     input_id: str | None = None,
 ) -> Any:
-    """The first day each stage boundary was passed, as a day number.
+    """The first day each stage boundary was passed, in days since accumulation
+    started.
 
-    Stage boundaries are ordered and complete, so differencing consecutive
-    crossings gives how long each stage lasted. Two values are reserved: -1 for
-    a boundary never reached, and -2 for a cell whose input was absent. A day
-    number cannot be negative, so neither reuses anything the data could produce.
+    **Counted from the start rather than numbered**, so 0 is the first day and 3
+    is the fourth. Add the count to the accumulation start date to get a calendar
+    date. This was previously described as an ordinal, which reads as "the fourth
+    day" and is off by one from what the value holds -- a misreading that actually
+    happened, in review, by someone who knew the design.
+
+    The output carries a cohort axis first, then a boundary axis, both present
+    even at length one. Stage boundaries are ordered and complete, so
+    differencing consecutive crossings within a row gives how long each stage
+    lasted. Two values are reserved: -1 for a boundary never reached, and -2 for
+    a cell whose input was absent. A count cannot be negative, so neither reuses
+    anything the data could produce.
     """
     return _staged(
         cumulative_gdd,
@@ -298,7 +328,11 @@ def crossings(
         compute=lambda values: _engine.crossings(
             values, stage_params=stage_params, cohorts=cohorts
         ),
-        described=_labeled.crossing_attrs(names=stage_params.stage_names[:-1]),
+        described=_labeled.crossing_attrs(
+            names=stage_params.stage_names[:-1],
+            cohort_offsets=_engine.positions(stage_params, cohorts),
+            cohort_weights=_engine.weights(cohorts),
+        ),
     )
 
 
@@ -310,7 +344,7 @@ def event_crossings(
     carry_attrs: list[str] | None = None,
     input_id: str | None = None,
 ) -> Any:
-    """The first day each event was passed, as a day number.
+    """The first day each event was passed, in days since accumulation started.
 
     A separate answer from :func:`crossings` rather than a separate computation.
     Events are neither ordered nor complete -- several can sit inside one stage --
@@ -329,6 +363,8 @@ def event_crossings(
         described=_labeled.crossing_attrs(
             names=tuple(event.name for event in stage_params.events),
             anchored_in=tuple(event.stage for event in stage_params.events),
+            cohort_offsets=_engine.positions(stage_params, cohorts),
+            cohort_weights=_engine.weights(cohorts),
         ),
     )
 

@@ -285,3 +285,104 @@ def test_a_chunked_input_is_never_evaluated(form_name: str) -> None:
         )
     assert not spy.evaluated
     assert is_chunked(got)
+
+
+# --------------------------------------------- a distribution for an absent cell
+#
+# `stage_index` repairs a missing total to the reserved value and the
+# distribution did not: it multiplied each share by whether the cell was known,
+# which sends an absent cell to zero rather than to missing. Zero is a number a
+# caller will believe. On a continental grid it is also the ordinary state of
+# most of the array, because every cell outside the domain is absent, so a caller
+# checking that the weights sum to one gets False for the sea.
+#
+# The idiom the design prescribes is `+ (total - total)`, which is zero wherever
+# the total is a real number and missing wherever it is not. `stage_index` uses
+# it; this is the same repair spelled the same way.
+
+
+def distribution(totals, cohorts=None, params=None):
+    return to_numpy(
+        _engine.stage_distribution(
+            np.asarray(totals, dtype=float),
+            stage_params=params or ladder(),
+            cohorts=cohorts,
+        )
+    )
+
+
+def test_an_absent_cell_has_no_distribution_rather_than_an_empty_one() -> None:
+    """Missing, not zero. Requirements is explicit: NaN in, NaN out."""
+    got = distribution([np.nan], cohorts=one_cohort())
+    assert np.isnan(got[0]).all(), f"expected every stage to be missing, got {got[0]}"
+
+
+def test_an_absent_cell_does_not_sum_to_zero() -> None:
+    """The failure a caller actually meets: a row that sums to 0.0 looks like a
+    population that vanished, and sums to 1.0 everywhere it is real."""
+    got = distribution([np.nan], cohorts=one_cohort())
+    assert not np.isclose(np.nansum(got[0]), 0.0) or np.isnan(got[0]).all()
+
+
+def test_missingness_is_per_day_and_not_per_cell() -> None:
+    """A cell that goes absent partway through keeps its real answers for the days
+    it had, exactly as the stage index does."""
+    got = distribution([0.0, 160.0, np.nan, np.nan], cohorts=one_cohort())
+    np.testing.assert_allclose(got[0].sum(), 1.0)
+    np.testing.assert_allclose(got[1].sum(), 1.0)
+    assert np.isnan(got[2]).all()
+    assert np.isnan(got[3]).all()
+
+
+def test_an_absent_cell_does_not_disturb_its_neighbour() -> None:
+    """The ocean-cell case. The repair must not leak across cells."""
+    totals = np.array([[np.nan, 160.0], [np.nan, 400.0]])
+    got = to_numpy(_engine.stage_distribution(totals, stage_params=ladder(), cohorts=one_cohort()))
+    assert np.isnan(got[0, 0]).all(), "the absent cell"
+    np.testing.assert_allclose(got[0, 1].sum(), 1.0, err_msg="its neighbour")
+    np.testing.assert_allclose(got[1, 1].sum(), 1.0)
+
+
+def test_the_distribution_and_the_stage_index_agree_about_where_there_is_no_answer() -> None:
+    """The test that stops the two repairs drifting apart again. They are the same
+    question asked of two outputs, and they were answered differently.
+    """
+    totals = np.array([0.0, np.nan, 200.0, np.nan])
+    shares = distribution(totals, cohorts=one_cohort())
+    indices = stage_index(totals, cohorts=one_cohort())
+
+    unknown_in_index = indices == _engine.UNKNOWN
+    unknown_in_shares = np.isnan(shares).all(axis=-1)
+    np.testing.assert_array_equal(
+        unknown_in_shares,
+        unknown_in_index,
+        "the distribution and the stage index disagree about which days are unknown",
+    )
+
+
+def test_a_known_cell_still_sums_to_one_with_several_cohorts() -> None:
+    """The repair must not cost the property the distribution exists to have."""
+    cohorts = _cohorts.CohortSet(
+        (
+            _cohorts.Cohort(stage="first", banked_age=0.0, weight=0.25),
+            _cohorts.Cohort(stage="second", banked_age=10.0, weight=0.5),
+            _cohorts.Cohort(stage="third", banked_age=5.0, weight=0.25),
+        ),
+        stage_params=ladder(),
+    )
+    got = distribution([0.0, 80.0, 200.0], cohorts=cohorts)
+    np.testing.assert_allclose(got.sum(axis=-1), 1.0, atol=1e-12)
+
+
+def test_a_missing_day_is_missing_for_every_cohort() -> None:
+    """Not partially missing. A cohort whose share happens to be zero there is
+    indistinguishable from one whose share is unknown, so all of them go."""
+    cohorts = _cohorts.CohortSet(
+        (
+            _cohorts.Cohort(stage="first", banked_age=0.0, weight=0.5),
+            _cohorts.Cohort(stage="third", banked_age=5.0, weight=0.5),
+        ),
+        stage_params=ladder(),
+    )
+    got = distribution([np.nan], cohorts=cohorts)
+    assert np.isnan(got[0]).all()
