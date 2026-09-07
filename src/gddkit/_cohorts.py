@@ -28,7 +28,7 @@ __all__ = ["MAX_UNWARNED_COHORTS", "Cohort", "CohortSet"]
 #: Above this many cohorts, building a set warns.
 #:
 #: The work is boundaries x cohorts x days, so it multiplies -- one review found
-#: that fifty bins would stop a job finishing. And the stage_params is a step function,
+#: that fifty bins would stop a job finishing. And the ladder is a step function,
 #: so a finer discretisation converges: past a handful, more cohorts buy decimal
 #: places on a distribution nobody can parameterise that precisely.
 #:
@@ -59,7 +59,7 @@ class Cohort:
 class CohortSet:
     """A validated population, and the offsets the engine actually uses.
 
-    A stage and a banked age collapse to one offset on the axis the stage_params lays
+    A stage and a banked age collapse to one offset on the axis the ladder lays
     out, so every cohort advances by the same amount each day and nothing needs a
     per-cohort code path. The conversion loses nothing while a cohort is partway
     through its stage, which is why a banked age at or beyond its own stage's
@@ -92,7 +92,7 @@ class CohortSet:
             warnings.warn(
                 f"{len(cohorts)} cohorts is more than the {MAX_UNWARNED_COHORTS} "
                 f"this library expects. The work is boundaries x cohorts x days, so "
-                f"it multiplies. And the stage_params is a step function, so a finer "
+                f"it multiplies. And the ladder is a step function, so a finer "
                 f"discretisation converges -- past a handful, more cohorts buy "
                 f"precision the input distribution cannot justify. To check that "
                 f"for your own parameters, run with N and with 2N and compare the "
@@ -113,7 +113,7 @@ class CohortSet:
     def _check(cohort: Cohort, stage_params: StageParams) -> None:
         if cohort.stage not in stage_params.stage_names:
             raise CohortStateError(
-                f"cohort stage {cohort.stage!r} is not in this stage_params. Its stages "
+                f"cohort stage {cohort.stage!r} is not in this ladder. Its stages "
                 "are " + ", ".join(repr(name) for name in stage_params.stage_names) + "."
             )
         if cohort.weight < 0:

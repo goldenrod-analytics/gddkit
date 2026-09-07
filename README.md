@@ -101,8 +101,11 @@ written contract is their only coupling, and it is reproduced identically in bot
   the array to tell them apart. The time axis is the third, and is structural. These are always
   present — the decoder raises rather than ship an array without them.
 
-  Everything else is **source-specific provenance**. It travels with the data and `gddkit`
-  carries it into its own output, but `gddkit` never interprets it. That is what lets the same
+  Everything else is **source-specific provenance**. It travels with the data, and `gddkit`
+  never interprets it — nor carries it, unless you name what to keep with `carry_attrs`. That
+  default was reversed on 2026-09-03 and this sentence went on saying the opposite: this library
+  names no source's fields, so it cannot tell which of them stay true of a derived array. A PRISM
+  `tmin` says `prism_element: tmin`, and carried onto degree days that is simply false. That is what lets the same
   consumer take a cube from a different source one day: it would carry different provenance and
   the same core. It also means the *absence* of any `prism_*` provenance field can never make an
   array unusable — which is the answer to the may-be-absent rule above.
