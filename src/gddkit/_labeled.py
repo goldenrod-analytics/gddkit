@@ -60,6 +60,44 @@ _CONTRACT_ATTRS: Final = frozenset({"units", *_DAY_DEFINITION_NAMES})
 #: constant closes.
 TIME_NAME: Final = "time"
 
+#: The CF-conventional spellings of the units this library meets, folded to one
+#: name each. Requirements says to accept them case-insensitively; only the case
+#: folding was implemented, so ``degC`` against ``degree_Celsius`` was refused as
+#: a disagreement between two arrays holding the same unit.
+#:
+#: **The spelling is not ours to choose.** The sibling package sets ``units``
+#: from the raster's own metadata, and a source is free to write whichever of
+#: these it likes. This table decides only what counts as the same unit; nothing
+#: is ever converted, and two genuinely different units are still refused.
+_UNIT_ALIASES: Final = {
+    "degc": "degC",
+    "deg_c": "degC",
+    "c": "degC",
+    "celsius": "degC",
+    "degree_celsius": "degC",
+    "degrees_celsius": "degC",
+    "degrees c": "degC",
+    "degreesc": "degC",
+    "degf": "degF",
+    "deg_f": "degF",
+    "f": "degF",
+    "fahrenheit": "degF",
+    "degree_fahrenheit": "degF",
+    "degrees_fahrenheit": "degF",
+    "degrees f": "degF",
+    "degreesf": "degF",
+    "k": "K",
+    "degk": "K",
+    "kelvin": "K",
+}
+
+
+def canonical_units(units: str) -> str:
+    """One name per unit, so equality is about the unit and not the spelling."""
+    folded = units.strip().lower()
+    return _UNIT_ALIASES.get(folded, folded)
+
+
 _ONE_DAY: Final = np.timedelta64(1, "D")
 
 
@@ -112,7 +150,7 @@ def read_contract(*arrays: Any) -> Contract:
             )
         seen_units.append(units)
 
-    if len({units.lower() for units in seen_units}) > 1:
+    if len({canonical_units(units) for units in seen_units}) > 1:
         raise UnitsError(
             "the inputs disagree about units: "
             + ", ".join(repr(units) for units in seen_units)
@@ -193,6 +231,23 @@ def check_time_axis(array: Any) -> None:
     steps = np.diff(dates.astype("datetime64[s]"))
     if np.all(steps == _ONE_DAY.astype("timedelta64[s]")):
         return
+
+    as_seconds = steps.astype(np.int64)
+    day_in_seconds = int(_ONE_DAY.astype("timedelta64[s]").astype(np.int64))
+    if np.any(as_seconds > 0) and np.all(as_seconds < day_in_seconds):
+        # Truncating a sub-day step to whole days gives zero, which used to fall
+        # into the branch below and report an axis that "is not in ascending
+        # order, or repeats a date" -- neither of which is true of an hourly
+        # axis. A message reports what was observed.
+        finest = int(as_seconds[as_seconds > 0].min())
+        raise TimeAxisError(
+            f"the time axis is finer than daily -- its smallest step is "
+            f"{finest / 3600:g} hours. This library takes one minimum and one "
+            f"maximum per day; summarising sub-daily readings into a day is the "
+            f"caller's decision, because where the day boundary falls changes the "
+            f"answer and only the caller knows which convention their thresholds "
+            f"were fitted under."
+        )
 
     as_days = steps.astype("timedelta64[D]").astype(np.int64)
     if np.any(as_days <= 0):
@@ -398,6 +453,8 @@ def crossing_attrs(
     anchored_in: tuple[str, ...] = (),
     cohort_offsets: tuple[float, ...] = (),
     cohort_weights: tuple[float, ...] = (),
+    marks: str = "the end of the named stage, which the cohort has completed",
+    accumulation_start: str | None = None,
 ) -> dict[str, Any]:
     """Days since the accumulation start, with what the two reserved values mean.
 
@@ -418,7 +475,15 @@ def crossing_attrs(
         "crossing_names": list(names),
         "cohort_offsets": list(cohort_offsets),
         "cohort_weights": list(cohort_weights),
+        # Which end of a stage a name refers to is not guessable from the name,
+        # and reading it the wrong way turns "finished being an egg on day 4"
+        # into "became an egg on day 4".
+        "crossing_names_mark": marks,
     }
+    if accumulation_start is not None:
+        # The design says a caller converts a count to a date by adding it to the
+        # accumulation start, "which the output already carries". It did not.
+        attrs["accumulation_start"] = accumulation_start
     if anchored_in:
         attrs["anchored_in_stage"] = list(anchored_in)
     return attrs
@@ -428,7 +493,11 @@ def crossing_attrs(
 # Source provenance: carried only when the caller names it.
 
 
-def carried(source: dict[str, Any], carry_attrs: list[str] | None) -> dict[str, Any]:
+def carried(
+    source: dict[str, Any],
+    carry_attrs: list[str] | None,
+    constructed: set[str] | None = None,
+) -> dict[str, Any]:
     """Carry the named attributes, warning about anything dropped.
 
     **The default carries nothing.** Not "carry what the two inputs agree on",
@@ -444,7 +513,13 @@ def carried(source: dict[str, Any], carry_attrs: list[str] | None) -> dict[str, 
     carried onto degree days that is simply false. The caller chose the source
     and knows its vocabulary.
     """
-    droppable = {name: value for name, value in source.items() if name not in _CONTRACT_ATTRS}
+    # Neither the contract attributes nor the ones this library stamped itself
+    # are source provenance, so neither is something a caller needs telling was
+    # dropped. Reporting our own metadata back made the ordinary three-step
+    # pipeline warn about nine attributes it had written one step earlier, and a
+    # warning that cries wolf gets filtered before the one time it matters.
+    ours = _CONTRACT_ATTRS | (constructed or set())
+    droppable = {name: value for name, value in source.items() if name not in ours}
 
     if carry_attrs is None:
         if droppable:

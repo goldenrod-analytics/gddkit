@@ -28,12 +28,13 @@ Sources, read before any of this was written and recorded in
 from __future__ import annotations
 
 import math
+import warnings
 from typing import Any
 
 import numpy as np
 
 from . import _cutoffs
-from ._errors import UnknownMethod
+from ._errors import InvertedDayWarning, UnknownMethod
 
 __all__ = ["DOUBLE_METHODS", "METHODS", "daily"]
 
@@ -194,6 +195,49 @@ def _floor_at_zero(value: Any) -> Any:
     return np.maximum(value, 0.0)
 
 
+def _warn_if_the_day_is_inverted(tmin: Any, tmax: Any) -> None:
+    """Report a day whose maximum is below its minimum, and name no cause.
+
+    Swapped or quality-flagged station data is a real thing to meet, and the
+    methods do not agree about it: for tmin=25, tmax=15, base=10, upper=30 the
+    averaging and single-sine methods give 10.0 and the single triangle gives
+    15.0. A plausible wrong number is the failure mode this library is built
+    against, so it is worth saying out loud.
+
+    **A warning rather than a refusal, and only where the values are already in
+    memory.** Detecting it means reading them, and reading a chunked array
+    evaluates it -- which would cost the laziness the whole design is arranged
+    around in order to raise something the caller may not want. That is the same
+    trade the stage-advance warning makes, recorded in the same way: the check
+    runs where the data is at hand and is skipped where it is not.
+    """
+    if tmin is None or tmax is None:
+        return
+    for array in (tmin, tmax):
+        underlying = getattr(array, "data", array) if _is_labelled(array) else array
+        if type(underlying).__module__.startswith("dask"):
+            return
+    try:
+        low = np.asarray(tmin.values if _is_labelled(tmin) else tmin, dtype=float)
+        high = np.asarray(tmax.values if _is_labelled(tmax) else tmax, dtype=float)
+    except (TypeError, ValueError):  # pragma: no cover - not array-like
+        return
+    inverted = int(np.count_nonzero(high < low))
+    if inverted:
+        warnings.warn(
+            f"{inverted} day(s) have a maximum below their minimum. The methods do "
+            f"not agree about such a day -- the averaging and sine methods and the "
+            f"triangle methods give different answers -- so the result is a number "
+            f"rather than a refusal, and it is not a meaningful one.",
+            InvertedDayWarning,
+            stacklevel=3,
+        )
+
+
+def _is_labelled(array: Any) -> bool:
+    return type(array).__module__.startswith("xarray")
+
+
 def daily(
     tmin: Any,
     tmax: Any,
@@ -214,6 +258,7 @@ def daily(
 
     Returns the type it was given, still unevaluated if it arrived that way.
     """
+    _warn_if_the_day_is_inverted(tmin, tmax)
     if method not in METHODS:
         raise UnknownMethod(
             f"unknown method {method!r}. Valid methods are "

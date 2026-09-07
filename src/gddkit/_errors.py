@@ -142,6 +142,22 @@ class UncheckedTimeAxisWarning(UserWarning):
     """
 
 
+class InvertedDayWarning(UserWarning):
+    """A day whose maximum temperature is below its minimum.
+
+    Swapped or quality-flagged station values, almost always. It is a warning
+    rather than a refusal because detecting it means reading the values, which
+    on a chunked array would evaluate the graph -- so it is raised where the
+    data is already in memory and skipped where it is not, exactly as
+    StageAdvanceWarning is.
+
+    Worth saying out loud because the methods disagree about such a day rather
+    than all failing: the averaging and sine methods give one answer and the
+    triangle methods another, so what comes back is a plausible number and not
+    a meaningful one.
+    """
+
+
 class StageAdvanceWarning(UserWarning):
     """A cohort cleared more than one stage in a day.
 

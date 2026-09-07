@@ -123,7 +123,29 @@ PUBLIC_CALLS = {
     "stage_distribution": lambda a, _b: gddkit.stage_distribution(a, stage_params=stages_of()),
     "crossings": lambda a, _b: gddkit.crossings(a, stage_params=stages_of()),
     "event_crossings": lambda a, _b: gddkit.event_crossings(a, stage_params=stages_of()),
+    "phenology": lambda a, b: gddkit.phenology(a, b, accumulation=acc(), stage_params=stages_of()),
 }
+
+#: `resolve_biofix` takes parameters and a time axis rather than temperature
+#: arrays, so it cannot share the call shape above. Named here so that
+#: leaving it out is a decision rather than an omission.
+DIFFERENT_SHAPE = {"resolve_biofix"}
+
+
+def test_every_public_entry_point_is_covered_by_these_checks() -> None:
+    """The enumeration comes from the public namespace rather than a
+    hand-kept list, so a new entry point cannot forget to join. It had
+    already forgotten: `phenology` was missing."""
+    exported = {
+        name
+        for name in gddkit.__all__
+        if callable(getattr(gddkit, name)) and not isinstance(getattr(gddkit, name), type)
+    }
+    missing = exported - DIFFERENT_SHAPE - set(PUBLIC_CALLS)
+    assert not missing, (
+        f"these entry points are exported but reach none of the checks in this "
+        f"file: {sorted(missing)}"
+    )
 
 
 @pytest.mark.parametrize("name", sorted(PUBLIC_CALLS))

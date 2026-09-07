@@ -28,6 +28,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+import textwrap
 import warnings
 from typing import Any
 
@@ -45,7 +46,10 @@ FEWEST_CHECKED_OUTPUTS = 4
 def blocks() -> list[str]:
     if not GUIDE.exists():  # pragma: no cover - the guide is part of the repository
         pytest.fail(f"the getting-started guide is missing from {GUIDE}")
-    found = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), flags=re.DOTALL)
+    raw = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), flags=re.DOTALL)
+    # A block nested inside a list item is indented in the markdown source, which
+    # is correct there and not valid Python on its own.
+    found = [textwrap.dedent(block) for block in raw]
     assert len(found) >= FEWEST_BLOCKS, (
         f"only {len(found)} python blocks were extracted from the guide, which is "
         f"fewer than the {FEWEST_BLOCKS} expected -- the extraction is probably broken "
