@@ -2,8 +2,13 @@
 
 Growing degree day and phenology calculations for daily temperature data, on grids or at points.
 
-**Status: under design. Nothing is implemented yet, and the public interface is not settled.**
-Do not depend on this package.
+**Status: implemented and tested; the public interface is not frozen.** The daily methods, the
+accumulation engine, the stage ladder, cohorts and the labelled layer are all built and checked
+against cited external references. The package stays on 0.x until a real consumer has used it, so
+expect breaking changes in minor releases. Not yet published.
+
+A step-by-step walkthrough — the three steps, events, cohorts, biofix rules, and what a labelled
+result carries — is in [`docs/getting-started.md`](docs/getting-started.md).
 
 ## What it does
 
