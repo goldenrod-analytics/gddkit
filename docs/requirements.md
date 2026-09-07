@@ -523,6 +523,25 @@ subject of the paragraph on source provenance below.
 **Missing data propagates.** `NaN` in, `NaN` out. Never treat missing as zero,
 never interpolate, never fill. Gap handling belongs upstream.
 
+**A plain array's time axis cannot be checked, and the library says so rather
+than staying quiet.** Added 2026-09-07. The labelled layer refuses a time axis
+that is not consecutive daily dates. A plain array carries no dates at all, so
+the same input cannot be told apart from a correct one — `array([2.0, 3.0,
+5.0])` could be three consecutive days or days 1, 2 and 47, and a skipped week
+simply accumulates as though the days ran on.
+
+That asymmetry is permanent rather than unfinished work, so the library raises
+an `UncheckedTimeAxisWarning` where accumulation begins, naming what the caller
+now guarantees: consecutive daily values, in order, none skipped or duplicated.
+
+A warning is the weakest of the three responses available and the strongest that
+fits. Refusing plain arrays would contradict §7's requirement that one
+computation serves every supported input type. Saying nothing would leave the
+difference between the two paths invisible at exactly the point where it changes
+a number. And the message does not tell a caller they have done something
+wrong — passing plain arrays is legitimate; it moves a guarantee rather than
+breaking one.
+
 **A returned array describes itself.** It carries `units`, `long_name`, the
 method, the thresholds, the cutoff and the package version — all **built from
 what the operation did**, never read off the input and adjusted. Inherited

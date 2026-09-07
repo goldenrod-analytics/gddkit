@@ -33,7 +33,13 @@ import numpy as np
 
 from ._biofix import FIRST_DAY
 from ._cohorts import CohortSet
-from ._errors import BiofixNotSupplied, CallError, StageAdvanceWarning, TimeAxisError
+from ._errors import (
+    BiofixNotSupplied,
+    CallError,
+    StageAdvanceWarning,
+    TimeAxisError,
+    UncheckedTimeAxisWarning,
+)
 from ._params import AccumulationParams, StageParams
 
 __all__ = [
@@ -92,6 +98,19 @@ def accumulate(
     accumulates from whatever day their array happens to begin, and that is a
     wrong answer with nothing about it to notice.
     """
+    if not _is_labelled(daily):
+        # The labelled path refuses a time axis that is not consecutive daily
+        # dates. This one carries no dates, so the same input cannot be told
+        # apart from a correct one, and the guarantee moves to the caller.
+        warnings.warn(
+            "this input carries no dates, so its time axis was not checked. "
+            "Accumulation assumes consecutive daily values, in order, with none "
+            "skipped or duplicated -- a skipped week accumulates as though the "
+            "days ran on. Pass a labelled array to have that checked.",
+            UncheckedTimeAxisWarning,
+            stacklevel=2,
+        )
+
     length = daily.shape[_TIME_AXIS] if daily.ndim else 1
 
     if start is None:
