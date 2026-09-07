@@ -834,7 +834,13 @@ a difference unit on its own, and the same is true for Fahrenheit. The kelvin fo
 alternative; it is unambiguous without the extra attribute and throws away which scale the caller
 accumulated on, which this library never converts.
 
-**A dense stage index reserves −1 for "unknown", and says so in the array.** Settled 2026-09-03.
+**A dense stage index reserves −2 for "unknown", and says so in the array.** Settled 2026-09-03;
+**the value changed from −1 to −2 on 2026-09-06** and the reason is consistency rather than
+anything about a stage index. Crossing times need two reserved values and had taken −1 for "never
+crossed" and −2 for "unknown", so −1 meant two different things in two outputs a caller reads side
+by side. A stage index needs only one reserved value and the choice between them was arbitrary, so
+it takes the one that already means "unknown" everywhere else. Nothing else about the reasoning
+below changes.
 An integer array has no missing value, and making it floating point to gain one costs four times
 the memory for what is a category rather than a measurement. A stage index counts positions up a
 ladder, so it can never be negative — −1 reuses nothing the data could legitimately produce, which
@@ -1198,7 +1204,19 @@ fail on the other.
 chunked array and evaluates under a labelled one — neither component alone shows it.
 
 **A fifth assertion runs across the forms**: all four produce equal values on the same input, and
-**the shared fixture contains a missing value**. That single assertion is worth more than the four
+**the shared fixture contains a missing value**.
+
+**Exactly equal for the daily methods, equal to 1e-9 for anything that accumulates.** Settled
+2026-09-06. The daily calculation is elementwise, so chunk layout cannot change a result and the
+tolerance there is zero. A cumulative scan sums in a different order per chunk, and A.5 measured
+that even in double precision this still moves some value in every one of 300 series, by up to
+4.6e-12. So an exact assertion on accumulated output would fail on a rechunk, and a rechunk is not
+even a change to this library.
+
+1e-9 is about three orders above the largest difference measured and some nine below anything a
+degree-day total means — the weather driving it is precise to a tenth of a degree at best. It is
+set here rather than discovered later because the release policy forbids loosening a tolerance
+after the fact, so the number has to be justified while there is nothing riding on it. That single assertion is worth more than the four
 above together, because it catches divergence nobody predicted — it already catches the
 cumulative-sum default of §6.1 without anyone having to know about it.
 
