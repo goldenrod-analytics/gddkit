@@ -176,14 +176,29 @@ library code for the conventional alias in a consumer's script.
 Seven entry points, each returning the type it was given.
 
 ```python
-daily_gdd(tmin, tmax, *, params, tmin_next=None, carry_attrs=None, input_id=None)
-accumulate(daily, *, params, start=None, carry_attrs=None, input_id=None)
-stages(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
-crossings(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
-event_crossings(cumulative, *, params, cohorts=None, carry_attrs=None, input_id=None)
-resolve_biofix(params, *, time, observed=None)
-phenology(tmin, tmax, *, params, start=None, carry_attrs=None, input_id=None)
+daily_gdd(tmin, tmax, *, accumulation, tmin_next=None, carry_attrs=None, input_id=None)
+accumulate(daily, *, accumulation, start=None, carry_attrs=None, input_id=None)
+stage_index(cumulative_gdd, *, stage_params, cohorts=None, carry_attrs=None, input_id=None)
+stage_distribution(cumulative_gdd, *, stage_params, cohorts=None, carry_attrs=None, input_id=None)
+crossings(cumulative_gdd, *, stage_params, cohorts=None, carry_attrs=None, input_id=None)
+event_crossings(cumulative_gdd, *, stage_params, cohorts=None, carry_attrs=None, input_id=None)
+resolve_biofix(accumulation, *, time, observed=None)
+phenology(tmin, tmax, *, accumulation, stage_params, start=None, carry_attrs=None, input_id=None)
 ```
+
+**`stages` became `stage_index` and `stage_distribution`, and there are eight entry points
+rather than seven.** Corrected 2026-09-07. This list named one function while the output table
+in the section on what is dense and what is derived named two outputs, and the gap between them
+confused a reader in review — and then confused the writer, who used `stages()` in one place and
+the two names in another as though they were interchangeable. They are not: one answers "which
+stage is this cell in", which is meaningful for a single cohort, and the other answers "what
+fraction of the population is in each stage", which is the primary output. Naming each for what
+it returns removes the question.
+
+**The argument names also changed**, settled against the first consumer's own vocabulary rather
+than left open until it had called the library. Both parameter objects arriving as `params` said
+nothing about which of the two a call wanted, and passing the wrong one would have failed deep
+rather than at the call site.
 
 **`accumulate` takes the accumulation parameters, and would need them with no biofix in the
 design at all.** The output contract has an accumulated array carrying the method, the base, the
