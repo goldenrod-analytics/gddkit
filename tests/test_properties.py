@@ -44,8 +44,14 @@ thresholds = st.floats(
 
 
 def run(tmin, tmax, method, base, upper=None, cutoff=None, tmin_next=None):
+    # The day's mean, so the second half-day genuinely differs from the first.
+    # Substituting `tmin` made `(area(tmin, tmax) + area(tmin, tmax)) / 2` equal
+    # `area(tmin, tmax)` -- arithmetically the single-curve method -- so every
+    # invariant below was asserted about `double_sine` at exactly the input
+    # where the second half cannot differ, while reading as though it covered
+    # the method.
     if method in DOUBLE_METHODS and tmin_next is None:
-        tmin_next = tmin
+        tmin_next = (tmin + tmax) / 2.0
     return float(
         np.asarray(
             _kernels.daily(
@@ -311,3 +317,20 @@ def test_monotonicity_is_deliberately_not_asserted_under_the_vertical_cutoff() -
     assert any(later < earlier - 1e-6 for earlier, later in zip(values, values[1:], strict=True)), (
         "expected a hotter day to score less somewhere under the vertical cutoff"
     )
+
+
+def test_the_double_methods_are_exercised_as_double_methods() -> None:
+    """A guard on the helper above, not on the library.
+
+    With `tmin_next` equal to the day's own minimum a double method reduces to
+    the single one exactly, so every parametrised invariant in this file would
+    still pass with the second half-day removed entirely. This asserts the
+    helper feeds them something the second half can disagree about.
+    """
+    for double, single in (("double_sine", "single_sine"), ("double_triangle", "single_triangle")):
+        doubled = run(6.0, 26.0, double, base=10.0)
+        singled = run(6.0, 26.0, single, base=10.0)
+        assert doubled != singled, (
+            f"{double} returned the {single} answer, so the second half-day is not "
+            f"being exercised and every invariant here is weaker than it reads"
+        )

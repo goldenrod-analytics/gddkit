@@ -86,7 +86,14 @@ methods, under each cutoff.
 
 **Signature shape.** `f(tmin, tmax, tmin_next, base, upper, cutoff)`, dispatched by a string
 (§4.3). `tmin_next` is the following day's minimum, needed only by the double-curve methods:
-supplied by the caller on the unlabelled path, derived by `_labeled` on the labelled one.
+supplied by the caller on both paths.
+
+**Corrected 2026-09-07.** This used to say `_labeled` derived it on the labelled path. It
+never did, and the getting-started guide correctly said the caller passes it, so the two
+documents contradicted each other. Deriving it is one shift along time and would be easy;
+the reason not to is that it would make the two input paths behave differently, and a
+caller who forgot it on a plain array would get an error while the same mistake on a
+labelled one silently succeeded. The guide now shows the shift.
 
 **Composed only of universal functions** — the arithmetic operators, `maximum`, `minimum`,
 `arcsin`, `sqrt` — with no Python branching on array values and no indexing that assumes a plain
@@ -219,7 +226,14 @@ daily array's own attributes — which is inheriting, and the metadata rule forb
 (§9.1). The signature was wrong before the biofix work and is corrected here on its own merits.
 
 **`resolve_biofix` returns a position, and the type follows the input.** A labelled time axis
-gives back a date; a plain array has no dates, only integer positions, so it gives back an index.
+gives back a position, and so does every other path.
+
+**Corrected 2026-09-07: it always returns an index, and a plain array is refused.** The
+sentence here used to promise a date on the labelled path. A position is what
+`accumulate(start=...)` takes, so returning a date would make every caller convert one back
+for no gain. And a plain array cannot be resolved against at all — a calendar date has
+nothing to match when the axis holds integers — so that path raises rather than, as it did,
+reaching for `.dims` on a numpy array and failing with an untyped `AttributeError`.
 That is the rule every other entry point follows, and it falls on the seam the whole library is
 built along: the arithmetic of a rule knows nothing about labels, and only turning a date into a
 position needs them (§6.6).
@@ -1133,7 +1147,10 @@ Two attributes must be present and are read: `units`, because a sum computed on 
 different number, and the day definition, because a sum accumulated over days ending at 12Z and
 one over local midnight are different numbers with nothing in the array to tell them apart.
 Missing, or disagreeing between the two inputs, either one **raises**. Accept the conventional
-spellings case-insensitively. The day-definition value is opaque: compare the two inputs for
+spellings case-insensitively — folded to one name per unit, so `degC`, `degree_Celsius` and
+`Degrees C` are the same unit and only a real difference is refused. The spelling is not
+ours to choose: the sibling package sets `units` from the raster's own metadata. Nothing is
+ever converted. The day-definition value is opaque: compare the two inputs for
 equality and require it present, but never parse it.
 
 Everything else that arrives is neither read nor required. Three of the sibling package's
@@ -1213,15 +1230,24 @@ heard of this library still catches what it would expect to. The root inherits `
 nothing else. These names are part of the public surface, so they carry the same freedom to change
 before 1.0 as the rest of it.
 
-**Four warnings, which are not failures.** `ProvenanceWarning` when attributes were dropped
+**Five warnings, which are not failures.** `ProvenanceWarning` when attributes were dropped
 (§9.2), sharing the sibling package's name deliberately so the pair reads the same way.
 `StageAdvanceWarning` when a cohort clears more than one stage in a day (§5.4), which can happen
 honestly and is the caller's business rather than an error. `UncheckedTimeAxisWarning` when a plain
 array is accumulated, because that path cannot check what the labelled one checks and the two
-should not appear to promise the same thing. And `CohortCountWarning` when a set holds more cohorts
-than the work justifies.
+should not appear to promise the same thing. `CohortCountWarning` when a set holds more cohorts
+than the work justifies. And `InvertedDayWarning` when a day's maximum is below its minimum, which
+is swapped or quality-flagged station data — worth saying out loud because the methods disagree
+about such a day rather than all failing, so what comes back is a plausible number rather than a
+meaningful one.
 
-This document said "two" until 2026-09-07, having gained the last two without being updated.
+**Two of the five are raised only where the values are already in memory**, and this is a deviation
+from what §5.4 assumed rather than an oversight. `StageAdvanceWarning` and `InvertedDayWarning` both
+need to read values, and reading a chunked array evaluates it — which would cost the laziness the
+whole design is arranged around, in order to raise something the caller may not have wanted. So
+they fire where the data is at hand and are skipped where it is not.
+
+This document said "two" until 2026-09-07, having gained the rest without being updated.
 
 **What a message says.** It reports what was observed and does not name a cause — that a cohort
 advanced three stages between two dates, not that the ladder is too fine; that an attribute was

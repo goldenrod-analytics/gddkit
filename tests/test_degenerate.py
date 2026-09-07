@@ -29,8 +29,14 @@ ALL_METHODS = [
 
 def run_series(tmin, tmax, method, base, upper, cutoff, tmin_next=None):
     tmin, tmax = np.asarray(tmin, dtype=float), np.asarray(tmax, dtype=float)
+    # The day's mean, so the second half-day genuinely differs from the first.
+    # Substituting `tmin` made `(area(tmin, tmax) + area(tmin, tmax)) / 2` equal
+    # `area(tmin, tmax)` -- arithmetically the single-curve method -- so every
+    # invariant below was asserted about `double_sine` at exactly the input
+    # where the second half cannot differ, while reading as though it covered
+    # the method.
     if method.startswith("double") and tmin_next is None:
-        tmin_next = tmin
+        tmin_next = (tmin + tmax) / 2.0
     return np.asarray(
         _kernels.daily(
             tmin,

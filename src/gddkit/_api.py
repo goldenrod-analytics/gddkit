@@ -24,7 +24,7 @@ import numpy as np
 from . import _engine, _kernels, _labeled
 from ._biofix import BiofixRule
 from ._cohorts import CohortSet
-from ._errors import MixedInputTypes
+from ._errors import MixedInputTypes, ParameterError, ParameterMismatch
 from ._params import AccumulationParams, StageParams
 
 __all__ = [
@@ -37,6 +37,11 @@ __all__ = [
     "stage_distribution",
     "stage_index",
 ]
+
+
+def _accumulation_start(array: Any) -> str | None:
+    """What the totals were counted from, if the array records it."""
+    return array.attrs.get("accumulation_start") if hasattr(array, "attrs") else None
 
 
 def _labelled(array: Any) -> bool:
@@ -126,11 +131,83 @@ def _finish(
             day_count=count,
         )
     )
-    attrs.update(_labeled.carried(merged, carry_attrs))
+    _refuse_carrying_a_constructed_attribute(attrs, carry_attrs)
+    _refuse_carrying_what_the_inputs_disagree_about(sources, carry_attrs)
+    attrs.update(_labeled.carried(merged, carry_attrs, constructed=set(attrs)))
 
     out = result.copy()
     out.attrs = attrs
     return out
+
+
+def _refuse_carrying_a_constructed_attribute(
+    constructed: dict[str, Any], carry_attrs: list[str] | None
+) -> None:
+    """A carried attribute must not overwrite one built from what happened.
+
+    Carried attributes were merged last, so ``carry_attrs=["units"]`` put
+    ``units: degC`` back onto an array of degree days -- the exact false claim
+    the constructed-metadata rule exists to prevent, one keyword away. Silently
+    ignoring the request would be worse than refusing it, because the caller
+    would believe they had kept something.
+    """
+    clashing = sorted(set(carry_attrs or ()) & set(constructed))
+    if not clashing:
+        return
+    raise ParameterError(
+        "asked to carry "
+        + ", ".join(repr(name) for name in clashing)
+        + ", which this output builds for itself from what the operation did. "
+        "Carrying the input's value would overwrite a true description with one "
+        "that no longer applies -- units of degC on an array of degree days, say. "
+        "Drop these from carry_attrs; the constructed values are already there."
+    )
+
+
+def _refuse_carrying_what_the_inputs_disagree_about(
+    sources: list[Any], carry_attrs: list[str] | None
+) -> None:
+    """Two inputs, one value, and no way to pick.
+
+    The merge took the last source's value, so a tmin fetched at 01:00 and a
+    tmax fetched at 09:00 stamped 09:00 as though it described both. That is a
+    claim nobody made, and nothing about it looks wrong.
+    """
+    for name in carry_attrs or ():
+        values = [source.attrs[name] for source in sources if name in source.attrs]
+        if len({repr(value) for value in values}) > 1:
+            raise ParameterError(
+                f"asked to carry {name!r}, which the inputs disagree about: "
+                + ", ".join(repr(value) for value in values)
+                + ". One of them would be stamped on the result as though it "
+                "described both. Reconcile them, or drop this from carry_attrs."
+            )
+
+
+def _refuse_unbound_parameters(recorded: Any, stage_params: StageParams) -> None:
+    """Refuse a ladder not derived against the accumulation that made these totals.
+
+    The failure is the one requirements calls the reason the two objects are
+    bound at all: accumulate above 50, compare the total against a ladder derived
+    above 48, and nothing about the wrong answer looks wrong. Construction
+    already refuses a mismatched pair, but nothing compared them at the call --
+    and in the three-step path no single call sees both objects, so the check has
+    to come from what the array itself recorded.
+
+    An array this library did not produce records nothing, and is left alone.
+    Refusing there would make the library unusable on a total a caller computed
+    for themselves.
+    """
+    if recorded is None or recorded == stage_params.derived_against:
+        return
+    raise ParameterMismatch(
+        f"these stage parameters were derived against accumulation parameters "
+        f"version {stage_params.derived_against[:12]}, and the input was produced "
+        f"with version {str(recorded)[:12]}. Degree-day totals on different base "
+        f"temperatures are not comparable, and nothing about the wrong answer "
+        f"would look wrong. Re-derive the ladder against the parameters you are "
+        f"using, or accumulate with the ones it was derived against."
+    )
 
 
 def daily_gdd(
@@ -227,6 +304,8 @@ def _staged(
     described: dict[str, Any],
 ) -> Any:
     is_labelled, contract, (cumulative_gdd,) = _prepare(cumulative_gdd)
+    if is_labelled:
+        _refuse_unbound_parameters(cumulative_gdd.attrs.get("parameter_version"), stage_params)
     result = compute(cumulative_gdd)
     if not is_labelled:
         return result
@@ -332,6 +411,7 @@ def crossings(
             names=stage_params.stage_names[:-1],
             cohort_offsets=_engine.positions(stage_params, cohorts),
             cohort_weights=_engine.weights(cohorts),
+            accumulation_start=_accumulation_start(cumulative_gdd),
         ),
     )
 
@@ -365,6 +445,8 @@ def event_crossings(
             anchored_in=tuple(event.stage for event in stage_params.events),
             cohort_offsets=_engine.positions(stage_params, cohorts),
             cohort_weights=_engine.weights(cohorts),
+            marks="the named event, which sits inside the stage it is anchored in",
+            accumulation_start=_accumulation_start(cumulative_gdd),
         ),
     )
 
@@ -384,6 +466,13 @@ def resolve_biofix(
     rule: BiofixRule | None = accumulation.biofix
     if rule is None:
         return 0
+    if not _labelled(time):
+        raise ParameterError(
+            "this biofix rule has to be resolved against dates, and a plain "
+            "array carries none -- only positions. Pass the labelled time "
+            "axis, or pass the position yourself as `start` if you already "
+            "know it."
+        )
     _labeled.check_time_axis(time)
     return _labeled.position_of(time, rule, observed=observed)
 
@@ -417,6 +506,7 @@ def phenology(
     array, so a caller wanting more than one answer from a season should run the
     steps and keep it -- one call for one question, three for several.
     """
+    _refuse_unbound_parameters(accumulation.version, stage_params)
     daily = daily_gdd(
         tmin,
         tmax,

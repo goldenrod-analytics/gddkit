@@ -386,3 +386,39 @@ def test_a_missing_day_is_missing_for_every_cohort() -> None:
     )
     got = distribution([np.nan], cohorts=cohorts)
     assert np.isnan(got[0]).all()
+
+
+def test_the_distribution_counts_boundaries_once_per_cohort_not_once_per_stage() -> None:
+    """The docstring and the guide both tell users the work is boundaries times
+    cohorts times days. It was stages times that, because the count was
+    recomputed inside the stage loop although it does not depend on the stage --
+    60 passes for twelve cohorts and four boundaries where twelve will do.
+    """
+    cohorts = _cohorts.CohortSet(
+        tuple(
+            _cohorts.Cohort(stage="first", banked_age=float(age), weight=1.0 / 4.0)
+            for age in (0.0, 10.0, 20.0, 30.0)
+        ),
+        stage_params=ladder(),
+    )
+    calls = 0
+    real = _engine._count_passed
+
+    def counting(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real(*args, **kwargs)
+
+    _engine._count_passed = counting
+    try:
+        _engine.stage_distribution(
+            np.array([0.0, 160.0, 400.0]), stage_params=ladder(), cohorts=cohorts
+        )
+    finally:
+        _engine._count_passed = real
+
+    assert calls == len(cohorts.cohorts), (
+        f"expected one pass per cohort ({len(cohorts.cohorts)}), got {calls} -- "
+        f"the count does not depend on the stage, so recomputing it inside the "
+        f"stage loop multiplies the work by the number of stages"
+    )

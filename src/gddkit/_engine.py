@@ -244,11 +244,16 @@ def stage_distribution(
     offsets = positions(stage_params, cohorts)
     shares = weights(cohorts)
 
+    # Counted once per cohort rather than once per cohort per stage. The
+    # inner call did not depend on the stage, so the work was stages times
+    # larger than the docstring and the guide both promise -- 60 passes for
+    # twelve cohorts and four boundaries where twelve will do.
+    counted_by_cohort = [_count_passed(cumulative_gdd, boundaries, offset) for offset in offsets]
+
     planes = []
     for stage in range(len(boundaries) + 1):
         share = None
-        for offset, weight in zip(offsets, shares, strict=True):
-            counted = _count_passed(cumulative_gdd, boundaries, offset)
+        for counted, weight in zip(counted_by_cohort, shares, strict=True):
             here = (counted == stage) * weight
             share = here if share is None else share + here
         # `share * known` sends an absent cell to zero, which is a number a
@@ -259,7 +264,7 @@ def stage_distribution(
         # stage index already uses for the same repair.
         planes.append(share + (cumulative_gdd - cumulative_gdd))
 
-    return _stack_last(planes, cumulative_gdd)
+    return _stack_last(planes, cumulative_gdd, names=stage_params.stage_names)
 
 
 def _warn_if_a_cohort_clears_several_stages(counted: Any, stage_params: StageParams) -> None:
@@ -454,10 +459,36 @@ def _to_plain(array: Any) -> Any:
     return array
 
 
+def _empty_axis(like: Any, dim: str) -> Any:
+    """A zero-length axis, in the type the caller handed in.
+
+    This used to return a bare numpy array whatever it was given, so
+    `event_crossings` on a labelled input with no events -- the default,
+    since events are optional -- came back as something the labelled layer
+    then asked for `.dims`, raising an untyped `AttributeError`. It also
+    called `.compute()` to learn a shape that was already known, which
+    would evaluate a chunked graph to build an array holding nothing.
+    """
+    shape = (0,) + tuple(like.shape[1:])
+    if _is_lazy(like):
+        import dask.array
+
+        values: Any = dask.array.zeros(shape, dtype=np.int64)
+    else:
+        values = np.zeros(shape, dtype=np.int64)
+    if not _is_labelled(like):
+        return values
+
+    import xarray
+
+    dims = (dim, *like.dims[1:])
+    coords = {name: like.coords[name] for name in like.dims[1:] if name in like.coords}
+    return xarray.DataArray(values, dims=dims, coords=coords)
+
+
 def _stack_first(planes: list[Any], like: Any, *, dim: str) -> Any:
     if not planes:
-        shape = (0,) + tuple(np.asarray(_to_plain(like)).shape[1:])
-        return np.zeros(shape, dtype=np.int64)
+        return _empty_axis(like, dim)
     if _is_labelled(planes[0]):
         import xarray
 
@@ -469,11 +500,18 @@ def _stack_first(planes: list[Any], like: Any, *, dim: str) -> Any:
     return np.stack(planes, axis=0)
 
 
-def _stack_last(planes: list[Any], like: Any) -> Any:
+def _stack_last(planes: list[Any], like: Any, *, names: tuple[str, ...] = ()) -> Any:
     if _is_labelled(planes[0]):
         import xarray
 
-        return xarray.concat(planes, dim="stage").transpose(..., "stage")
+        stacked = xarray.concat(planes, dim="stage").transpose(..., "stage")
+        if names:
+            # The fractions are meaningless without the names, and a bare
+            # integer axis makes the caller keep the ladder beside the
+            # array. The design said this from the start; only the
+            # attribute was ever written.
+            stacked = stacked.assign_coords(stage=list(names))
+        return stacked
     if type(planes[0]).__module__.startswith("dask"):
         import dask.array
 

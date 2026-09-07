@@ -320,9 +320,33 @@ accumulation = gddkit.AccumulationParams(
     biofix=gddkit.FixedDate(month=3, day=2),
 )
 
+# Adding the biofix made a *different* set of accumulation parameters, so the
+# ladder has to be derived against them again. Reusing the old one is refused.
+stage_params = gddkit.StageParams.derived_from(
+    accumulation,
+    stage_requirements=(20.0, 15.0, 25.0),
+    stage_names=("egg", "larva", "pupa", "adult"),
+    events=(
+        gddkit.IntoStage("hatch", stage="egg", degree_days=16.0),
+        gddkit.FractionOfStage("mid_larva", stage="larva", fraction=0.5),
+        gddkit.CumulativeFromBiofix("flight", total=52.0),
+    ),
+)
+
 start = gddkit.resolve_biofix(accumulation, time=tmin)          # 1
 cumulative_gdd = gddkit.accumulate(daily, accumulation=accumulation, start=start)
 ```
+
+**That re-derivation is the point of the binding, not a chore.** A ladder records
+which accumulation parameters its numbers were measured against, and every call
+checks it. Hand a total accumulated above 10 °C to a ladder derived above 8 °C
+and you get a refusal rather than a plausible answer — which is the failure this
+guards against, because degree-day totals on different base temperatures are not
+comparable and nothing about the wrong answer looks wrong.
+
+Here the two differ only by a biofix rule, so the numbers would have coincided
+and the mistake would have gone unnoticed. That is exactly why the check is on
+the identity of the parameters rather than on whether the answer looks odd.
 
 `start` **slices**, so the result begins at the biofix and earlier days are
 absent from the answer — not zero, and not missing. A day before the season was
@@ -486,9 +510,22 @@ When in doubt, use the single-sine method."
 Two things to know:
 
 - **The double methods read the following day's minimum**, which you pass as
-  `tmin_next`. The last day of a series has no successor and comes back missing.
-  It never falls back to the single-curve method, because that would compute a
-  different method and report it under this one's name.
+  `tmin_next`. On a labelled array that is one shift along time:
+
+  ```python
+  doubled = gddkit.AccumulationParams(
+      base_temp=10.0, upper_temp=30.0, cutoff="horizontal", method="double_sine",
+  )
+  gddkit.daily_gdd(tmin, tmax, accumulation=doubled,
+                   tmin_next=tmin.shift(time=-1), carry_attrs=[])
+  ```
+
+  The last day of a series has no successor and comes back missing, which is
+  why a boundary the totals never reach still reports "never crossed" rather
+  than "unknown" — the library knows that one day is undescribable and does not
+  mistake it for a gap in the weather record. `tmin_next` is never filled in
+  from the day's own minimum, because that would compute the single-curve method
+  and report it under this one's name.
 - **The averaging method takes cutoffs differently**, because it fits no curve
   and knows only the day's mean. With no upper threshold it is the method as
   published. With `"horizontal"` the mean is capped at the upper threshold. It
