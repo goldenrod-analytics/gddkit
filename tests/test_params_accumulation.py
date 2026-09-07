@@ -20,8 +20,8 @@ from gddkit import _biofix, _errors, _params
 def acc(**overrides) -> _params.AccumulationParams:
     """A valid set, with deliberately generic numbers."""
     kwargs = {
-        "base": 10.0,
-        "upper": 30.0,
+        "base_temp": 10.0,
+        "upper_temp": 30.0,
         "cutoff": "horizontal",
         "method": "single_sine",
         "biofix": _biofix.FixedDate(month=1, day=1),
@@ -42,7 +42,7 @@ def test_it_is_frozen() -> None:
 def test_it_compares_by_value() -> None:
     assert acc() == acc()
     assert acc() == copy.deepcopy(acc())
-    assert acc() != acc(base=11.0)
+    assert acc() != acc(base_temp=11.0)
 
 
 def test_a_biofix_rule_is_optional() -> None:
@@ -76,7 +76,7 @@ def test_an_upper_threshold_with_no_cutoff_raises_at_construction() -> None:
 
 def test_a_cutoff_with_no_upper_threshold_raises() -> None:
     with pytest.raises(_errors.GddkitError):
-        acc(upper=None, cutoff="horizontal")
+        acc(upper_temp=None, cutoff="horizontal")
 
 
 def test_the_averaging_method_refuses_the_vertical_cutoff() -> None:
@@ -86,20 +86,20 @@ def test_the_averaging_method_refuses_the_vertical_cutoff() -> None:
 
 
 def test_no_upper_threshold_and_no_cutoff_is_a_complete_parameter_set() -> None:
-    assert acc(upper=None, cutoff=None).upper is None
+    assert acc(upper_temp=None, cutoff=None).upper_temp is None
 
 
 def test_an_upper_threshold_below_the_base_raises() -> None:
     """A thermal window that runs backwards is a mistake in a parameter file."""
     with pytest.raises(_errors.ParameterError):
-        acc(base=30.0, upper=10.0)
+        acc(base_temp=30.0, upper_temp=10.0)
 
 
 def test_an_upper_threshold_equal_to_the_base_raises() -> None:
     """A window of zero width. Every day would be worth exactly nothing, which is
     a transcription error rather than a claim about an insect."""
     with pytest.raises(_errors.ParameterError):
-        acc(base=10.0, upper=10.0)
+        acc(base_temp=10.0, upper_temp=10.0)
 
 
 # --------------------------------------------------------------- the version
@@ -112,8 +112,8 @@ def test_identical_values_give_an_identical_version() -> None:
 @pytest.mark.parametrize(
     "change",
     [
-        {"base": 11.0},
-        {"upper": 31.0},
+        {"base_temp": 11.0},
+        {"upper_temp": 31.0},
         {"method": "single_triangle"},
         {"cutoff": "vertical"},
     ],
@@ -137,8 +137,8 @@ def test_the_version_cannot_be_supplied_by_the_caller() -> None:
     without bumping it, which is the failure the hash exists to remove."""
     with pytest.raises(TypeError):
         _params.AccumulationParams(
-            base=10.0,
-            upper=30.0,
+            base_temp=10.0,
+            upper_temp=30.0,
             cutoff="horizontal",
             method="single_sine",
             biofix=None,
@@ -156,7 +156,7 @@ def test_the_version_is_stable_across_processes() -> None:
         """
         from gddkit import _biofix, _params
         print(_params.AccumulationParams(
-            base=10.0, upper=30.0, cutoff="horizontal", method="single_sine",
+            base_temp=10.0, upper_temp=30.0, cutoff="horizontal", method="single_sine",
             biofix=_biofix.FixedDate(month=1, day=1),
         ).version)
         """
@@ -170,4 +170,4 @@ def test_the_version_is_stable_across_processes() -> None:
 def test_the_version_does_not_depend_on_how_the_numbers_were_spelled() -> None:
     """10 and 10.0 are the same base temperature. A version that disagreed would
     refuse a pair over a caller writing an integer in a parameter file."""
-    assert acc(base=10).version == acc(base=10.0).version
+    assert acc(base_temp=10).version == acc(base_temp=10.0).version

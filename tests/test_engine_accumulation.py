@@ -20,13 +20,18 @@ DAILY = np.array([2.0, 3.0, 0.0, 5.0, 4.0, 1.0, 6.0])
 
 
 def acc(**overrides) -> _params.AccumulationParams:
-    kwargs = {"base": 10.0, "method": "single_sine", "upper": 30.0, "cutoff": "horizontal"}
+    kwargs = {
+        "base_temp": 10.0,
+        "method": "single_sine",
+        "upper_temp": 30.0,
+        "cutoff": "horizontal",
+    }
     kwargs.update(overrides)
     return _params.AccumulationParams(**kwargs)
 
 
 def accumulate(daily, params=None, **kwargs):
-    return _engine.accumulate(daily, params=params or acc(), **kwargs)
+    return _engine.accumulate(daily, accumulation=params or acc(), **kwargs)
 
 
 # ------------------------------------------------------------- the running sum
@@ -110,7 +115,7 @@ def test_omitting_start_raises_when_the_parameters_carry_a_biofix_rule() -> None
     missing, and a person has to change it."""
     params = acc(biofix=_biofix.FixedDate(month=3, day=1))
     with pytest.raises(_errors.BiofixNotSupplied):
-        _engine.accumulate(DAILY, params=params)
+        _engine.accumulate(DAILY, accumulation=params)
 
 
 def test_passing_none_raises_the_same_way_as_omitting_it() -> None:
@@ -118,11 +123,11 @@ def test_passing_none_raises_the_same_way_as_omitting_it() -> None:
     reason FIRST_DAY exists."""
     params = acc(biofix=_biofix.FixedDate(month=3, day=1))
     with pytest.raises(_errors.BiofixNotSupplied):
-        _engine.accumulate(DAILY, params=params, start=None)
+        _engine.accumulate(DAILY, accumulation=params, start=None)
 
 
 def test_omitting_start_is_fine_when_there_is_no_biofix_rule() -> None:
-    got = to_numpy(_engine.accumulate(DAILY, params=acc(biofix=None)))
+    got = to_numpy(_engine.accumulate(DAILY, accumulation=acc(biofix=None)))
     np.testing.assert_allclose(got, np.cumsum(DAILY))
 
 

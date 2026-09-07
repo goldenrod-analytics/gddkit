@@ -18,14 +18,14 @@ import pytest
 
 from gddkit import _biofix, _cohorts, _errors, _params
 
-REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
+STAGE_REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
 NAMES = ("first", "second", "third", "fourth", "fifth")
 
 
 def acc() -> _params.AccumulationParams:
     return _params.AccumulationParams(
-        base=10.0,
-        upper=30.0,
+        base_temp=10.0,
+        upper_temp=30.0,
         cutoff="horizontal",
         method="single_sine",
         biofix=_biofix.FixedDate(month=1, day=1),
@@ -35,7 +35,7 @@ def acc() -> _params.AccumulationParams:
 def ladder() -> _params.StageParams:
     accumulation = acc()
     return _params.StageParams(
-        requirements=REQUIREMENTS,
+        stage_requirements=STAGE_REQUIREMENTS,
         stage_names=NAMES,
         accumulation=accumulation,
         derived_against=accumulation.version,
@@ -43,7 +43,7 @@ def ladder() -> _params.StageParams:
 
 
 def cohort_set(*cohorts) -> _cohorts.CohortSet:
-    return _cohorts.CohortSet(cohorts, ladder=ladder())
+    return _cohorts.CohortSet(cohorts, stage_params=ladder())
 
 
 # ------------------------------------------------------- cohorts one at a time
@@ -153,7 +153,7 @@ def test_cohorts_may_sit_in_different_stages() -> None:
 
 def distribution(**overrides) -> _cohorts.CohortSet:
     kwargs = {
-        "ladder": ladder(),
+        "stage_params": ladder(),
         "stage": "first",
         "quantity": "emergence_time",
         "shape": "normal",
@@ -175,7 +175,7 @@ def test_the_caller_must_say_which_quantity_the_distribution_describes() -> None
     """
     with pytest.raises(TypeError):
         _cohorts.CohortSet.from_distribution(
-            ladder=ladder(),
+            stage_params=ladder(),
             stage="first",
             shape="normal",
             mean=50.0,
@@ -290,7 +290,7 @@ def test_a_wider_trim_reaches_further_into_the_tails() -> None:
 def test_every_generated_cohort_passes_the_checks_a_supplied_one_would() -> None:
     """The generator cannot produce something the constructor would refuse."""
     generated = distribution(count=9)
-    rebuilt = _cohorts.CohortSet(generated.cohorts, ladder=ladder())
+    rebuilt = _cohorts.CohortSet(generated.cohorts, stage_params=ladder())
     assert rebuilt.offsets == generated.offsets
 
 
@@ -323,7 +323,7 @@ def test_supplying_many_cohorts_by_hand_warns_the_same_way() -> None:
         _cohorts.Cohort(stage="first", banked_age=float(i), weight=1.0 / 20.0) for i in range(20)
     )
     with pytest.warns(_errors.CohortCountWarning):
-        _cohorts.CohortSet(many, ladder=ladder())
+        _cohorts.CohortSet(many, stage_params=ladder())
 
 
 def test_the_threshold_is_a_documented_constant() -> None:

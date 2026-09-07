@@ -17,7 +17,7 @@ addition and summation are universal functions.
 **Internally the boundaries move, not the data.** Asking whether ``offset +
 total`` has passed a boundary is nearly the same question as asking whether
 ``total`` has passed ``boundary - offset``, and the second never copies the
-cumulative array. Nearly, not exactly: the two spellings round at different
+cumulative_gdd array. Nearly, not exactly: the two spellings round at different
 points, so they disagree for totals within a few units in the last place of a
 boundary, in both directions. The library promises a crossing may fall one day
 either side of where infinite precision would put it, and sets no tolerance --
@@ -83,7 +83,7 @@ def _is_lazy(array: Any) -> bool:
 def accumulate(
     daily: Any,
     *,
-    params: AccumulationParams,
+    accumulation: AccumulationParams,
     start: Any = None,
 ) -> Any:
     """Sum degree days along time, beginning where the season was anchored.
@@ -114,7 +114,7 @@ def accumulate(
     length = daily.shape[_TIME_AXIS] if daily.ndim else 1
 
     if start is None:
-        if params.biofix is not None:
+        if accumulation.biofix is not None:
             raise BiofixNotSupplied(
                 "these accumulation parameters carry a biofix rule, so accumulation "
                 "has to be told where the season starts. Resolve the rule and pass "
@@ -147,7 +147,7 @@ def accumulate(
     return doubled.cumsum(axis=_TIME_AXIS)
 
 
-def _positions(params: StageParams, cohorts: CohortSet | None) -> tuple[float, ...]:
+def _positions(stage_params: StageParams, cohorts: CohortSet | None) -> tuple[float, ...]:
     if cohorts is None:
         return (0.0,)
     return cohorts.offsets
@@ -159,34 +159,34 @@ def _weights(cohorts: CohortSet | None) -> tuple[float, ...]:
     return cohorts.weights
 
 
-def _count_passed(cumulative: Any, targets: tuple[float, ...], offset: float) -> Any:
+def _count_passed(cumulative_gdd: Any, targets: tuple[float, ...], offset: float) -> Any:
     """How many of ``targets`` this total has reached, as a float.
 
     The boundaries move rather than the data: ``total >= boundary - offset``
-    never copies the cumulative array, where ``offset + total`` allocates one
+    never copies the cumulative_gdd array, where ``offset + total`` allocates one
     copy per cohort, which at production extent is a memory fault rather than an
     inefficiency.
     """
     counted = None
     for target in targets:
-        passed = (cumulative >= (target - offset)) * 1.0
+        passed = (cumulative_gdd >= (target - offset)) * 1.0
         counted = passed if counted is None else counted + passed
-    return counted if counted is not None else cumulative * 0.0
+    return counted if counted is not None else cumulative_gdd * 0.0
 
 
-def _known(cumulative: Any) -> Any:
+def _known(cumulative_gdd: Any) -> Any:
     """1.0 where the total is a real number, 0.0 where it is absent.
 
     A comparison rather than an ``isnan`` call, so it composes the same way on
     every input type. ``x == x`` is false exactly at a missing value.
     """
-    return (cumulative == cumulative) * 1.0
+    return (cumulative_gdd == cumulative_gdd) * 1.0
 
 
 def stage_index(
-    cumulative: Any,
+    cumulative_gdd: Any,
     *,
-    params: StageParams,
+    stage_params: StageParams,
     cohorts: CohortSet | None = None,
 ) -> Any:
     """Which stage a cell is in, densely over time.
@@ -206,7 +206,7 @@ def stage_index(
     value added back where it is not. That is arithmetic and comparison only;
     ``np.where`` would do the same job and is excluded.
     """
-    offsets = _positions(params, cohorts)
+    offsets = _positions(stage_params, cohorts)
     if len(offsets) > 1:
         raise CallError(
             f"a dense stage index is meaningful for one cohort, and {len(offsets)} "
@@ -214,18 +214,18 @@ def stage_index(
             f"index; ask for the weighted stage distribution instead."
         )
 
-    counted = _count_passed(cumulative, params.boundaries, offsets[0])
-    known = _known(cumulative)
-    _warn_if_a_cohort_clears_several_stages(counted, params)
+    counted = _count_passed(cumulative_gdd, stage_params.boundaries, offsets[0])
+    known = _known(cumulative_gdd)
+    _warn_if_a_cohort_clears_several_stages(counted, stage_params)
 
     repaired = counted * known + UNKNOWN * (1.0 - known)
     return repaired.astype(np.int64)
 
 
 def stage_distribution(
-    cumulative: Any,
+    cumulative_gdd: Any,
     *,
-    params: StageParams,
+    stage_params: StageParams,
     cohorts: CohortSet | None = None,
 ) -> Any:
     """The fraction of the population in each stage.
@@ -236,24 +236,24 @@ def stage_distribution(
 
     Returned with a stage axis last, so a caller indexes it by the ladder's names.
     """
-    boundaries = params.boundaries
-    offsets = _positions(params, cohorts)
+    boundaries = stage_params.boundaries
+    offsets = _positions(stage_params, cohorts)
     weights = _weights(cohorts)
-    known = _known(cumulative)
+    known = _known(cumulative_gdd)
 
     planes = []
     for stage in range(len(boundaries) + 1):
         share = None
         for offset, weight in zip(offsets, weights, strict=True):
-            counted = _count_passed(cumulative, boundaries, offset)
+            counted = _count_passed(cumulative_gdd, boundaries, offset)
             here = (counted == stage) * weight
             share = here if share is None else share + here
         planes.append(share * known)
 
-    return _stack_last(planes, cumulative)
+    return _stack_last(planes, cumulative_gdd)
 
 
-def _warn_if_a_cohort_clears_several_stages(counted: Any, params: StageParams) -> None:
+def _warn_if_a_cohort_clears_several_stages(counted: Any, stage_params: StageParams) -> None:
     """Report what was observed, and name no cause.
 
     A short stage and a hot day can do this honestly; whether it is wrong depends
@@ -284,27 +284,27 @@ def _warn_if_a_cohort_clears_several_stages(counted: Any, params: StageParams) -
         warnings.warn(
             f"a cohort cleared {largest} stages between two consecutive days. The "
             f"shortest requirement in this ladder is "
-            f"{min(params.requirements):g} degree days.",
+            f"{min(stage_params.stage_requirements):g} degree days.",
             StageAdvanceWarning,
             stacklevel=3,
         )
 
 
-def _crossing_day(cumulative: Any, target: float, offset: float) -> Any:
+def _crossing_day(cumulative_gdd: Any, target: float, offset: float) -> Any:
     """The first day this total reached ``target``, or a reserved value.
 
     Three answers, so two reserved values. A day number cannot be negative, so
     neither reuses anything the data could produce, and the final day never
     stands in for anything.
     """
-    passed = cumulative >= (target - offset)
+    passed = cumulative_gdd >= (target - offset)
     day = (
         passed.argmax(axis=_TIME_AXIS)
         if not _is_labelled(passed)
         else passed.argmax(dim=passed.dims[_TIME_AXIS])
     )
     ever = _reduce_any(passed)
-    hole = _reduce_any(cumulative != cumulative)
+    hole = _reduce_any(cumulative_gdd != cumulative_gdd)
 
     # crossed -> the day; not crossed and no hole -> never; not crossed with a
     # hole -> unknown, because it may have crossed inside the gap.
@@ -320,9 +320,9 @@ def _reduce_any(mask: Any) -> Any:
 
 
 def crossings(
-    cumulative: Any,
+    cumulative_gdd: Any,
     *,
-    params: StageParams,
+    stage_params: StageParams,
     cohorts: CohortSet | None = None,
 ) -> Any:
     """The first day each stage boundary was passed.
@@ -336,17 +336,17 @@ def crossings(
     shape that depends on how many things were requested puts the single-item
     case in the branch nobody exercises.
     """
-    offset = _positions(params, cohorts)[0]
+    offset = _positions(stage_params, cohorts)[0]
     return _stack_first(
-        [_crossing_day(cumulative, boundary, offset) for boundary in params.boundaries],
-        cumulative,
+        [_crossing_day(cumulative_gdd, boundary, offset) for boundary in stage_params.boundaries],
+        cumulative_gdd,
     )
 
 
 def event_crossings(
-    cumulative: Any,
+    cumulative_gdd: Any,
     *,
-    params: StageParams,
+    stage_params: StageParams,
     cohorts: CohortSet | None = None,
 ) -> Any:
     """The first day each event was passed.
@@ -357,12 +357,14 @@ def event_crossings(
     neither ordered nor complete, several can sit inside one stage, and
     differencing a merged axis would look like stage durations and would not be.
     """
-    offset = _positions(params, cohorts)[0]
-    targets = [params.boundary_before(event.stage) + event.offset for event in params.events]
+    offset = _positions(stage_params, cohorts)[0]
+    targets = [
+        stage_params.boundary_before(event.stage) + event.offset for event in stage_params.events
+    ]
     return _stack_first(
-        [_crossing_day(cumulative, target, offset) for target in targets],
-        cumulative,
-        empty_length=len(params.events),
+        [_crossing_day(cumulative_gdd, target, offset) for target in targets],
+        cumulative_gdd,
+        empty_length=len(stage_params.events),
     )
 
 

@@ -68,9 +68,9 @@ class AccumulationParams:
     almost everybody, silently.
     """
 
-    base: float
+    base_temp: float
     method: str
-    upper: float | None = None
+    upper_temp: float | None = None
     cutoff: str | None = None
     biofix: _biofix.BiofixRule | None = None
 
@@ -81,13 +81,13 @@ class AccumulationParams:
                 + ", ".join(repr(name) for name in METHODS)
                 + "."
             )
-        if self.upper is not None and self.upper <= self.base:
+        if self.upper_temp is not None and self.upper_temp <= self.base_temp:
             raise ParameterError(
-                f"the upper threshold ({self.upper}) must be above the base "
-                f"({self.base}); a thermal window of zero or negative width would "
+                f"the upper threshold ({self.upper_temp}) must be above the base "
+                f"({self.base_temp}); a thermal window of zero or negative width would "
                 f"make every day worth nothing"
             )
-        _cutoffs.validate(method=self.method, upper=self.upper, cutoff=self.cutoff)
+        _cutoffs.validate(method=self.method, upper=self.upper_temp, cutoff=self.cutoff)
 
     @property
     def version(self) -> str:
@@ -104,8 +104,8 @@ class AccumulationParams:
         a different number from one counted from 1 January.
         """
         parts = [
-            _canonical(self.base),
-            _canonical(self.upper),
+            _canonical(self.base_temp),
+            _canonical(self.upper_temp),
             _canonical(self.method),
             _canonical(self.cutoff),
             _canonical(self.biofix),
@@ -172,14 +172,16 @@ class StageParams:
     differenced back apart.
     """
 
-    requirements: tuple[float, ...]
+    stage_requirements: tuple[float, ...]
     stage_names: tuple[str, ...]
     accumulation: AccumulationParams
     derived_against: str
     events: tuple[Any, ...] = field(default=())
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "requirements", tuple(float(r) for r in self.requirements))
+        object.__setattr__(
+            self, "stage_requirements", tuple(float(r) for r in self.stage_requirements)
+        )
         object.__setattr__(self, "stage_names", tuple(self.stage_names))
 
         self._check_ladder()
@@ -187,13 +189,47 @@ class StageParams:
         self._check_anchor()
         object.__setattr__(self, "events", self._converted_events())
 
+    @classmethod
+    def derived_from(
+        cls,
+        accumulation: AccumulationParams,
+        *,
+        stage_requirements: tuple[float, ...],
+        stage_names: tuple[str, ...],
+        events: tuple[Any, ...] = (),
+        recorded_version: str | None = None,
+    ) -> StageParams:
+        """Build a ladder against the accumulation parameters it was measured under.
+
+        The ordinary way to make one. The explicit constructor asks for the
+        accumulation object *and* its version, which reads as ceremony when both
+        come from the same place; this says the sentence that is actually true.
+
+        ``recorded_version`` is for the case the explicit form exists to serve: a
+        parameter file records which accumulation parameters its numbers were
+        derived under, and the live object is built from today's configuration.
+        Then the two can genuinely disagree, and this refuses. Left out, the
+        version is taken from the object being paired and cannot disagree -- so
+        omitting it is not a weaker check, it is no check, and a caller loading
+        numbers from a file should always pass it.
+        """
+        return cls(
+            stage_requirements=stage_requirements,
+            stage_names=stage_names,
+            accumulation=accumulation,
+            derived_against=(
+                accumulation.version if recorded_version is None else recorded_version
+            ),
+            events=events,
+        )
+
     # ------------------------------------------------------------ the ladder
 
     def _check_ladder(self) -> None:
-        if not self.requirements:
+        if not self.stage_requirements:
             raise ParameterError("a ladder needs at least one stage requirement")
 
-        for index, requirement in enumerate(self.requirements):
+        for index, requirement in enumerate(self.stage_requirements):
             if requirement <= 0:
                 raise ParameterError(
                     f"every stage requirement must be greater than zero; "
@@ -202,11 +238,11 @@ class StageParams:
                     f"this is a mistake in a parameter file."
                 )
 
-        wanted = len(self.requirements) + 1
+        wanted = len(self.stage_requirements) + 1
         if len(self.stage_names) != wanted:
             raise ParameterError(
                 f"got {len(self.stage_names)} stage names for "
-                f"{len(self.requirements)} requirements; {wanted} are needed. "
+                f"{len(self.stage_requirements)} requirements; {wanted} are needed. "
                 f"N requirements cut the axis into N+1 intervals, and the FIRST "
                 f"name covers from the accumulation origin to the first boundary "
                 f"-- it is not the stage the first requirement describes. A table "
@@ -250,7 +286,7 @@ class StageParams:
     def boundaries(self) -> tuple[float, ...]:
         running = 0.0
         out = []
-        for requirement in self.requirements:
+        for requirement in self.stage_requirements:
             running += requirement
             out.append(running)
         return tuple(out)
@@ -262,9 +298,9 @@ class StageParams:
         it has no requirement to state.
         """
         index = self._index_of(stage)
-        if index == len(self.requirements):
+        if index == len(self.stage_requirements):
             return None
-        return self.requirements[index]
+        return self.stage_requirements[index]
 
     def boundary_before(self, stage: str) -> float:
         index = self._index_of(stage)
