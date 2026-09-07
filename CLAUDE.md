@@ -391,8 +391,19 @@ Trunk-based: feature branches and `main`.
   **There is a second reason, and it is the one that bites.** The stacked-branch problem below
   exists *because* of squashing — a squash replaces a branch's commits with one new commit, so a
   branch stacked on it still carries the originals and conflicts on every one of them. Rebase
-  merging the lower branch makes that disappear entirely, because the commits that land on `main`
-  are the same commits the upper branch already has.
+  merging the lower branch makes that disappear entirely: `git rebase main` on the upper branch
+  replays only the upper branch's own commits, cleanly.
+
+  **The reason is patch-ids, not commit ids, and this file used to say otherwise.** Corrected
+  2026-09-07 after measuring it. It said the commits landing on `main` "are the same commits the
+  upper branch already has". They are not — GitHub's rebase merge rewrites every SHA, even when
+  the base has not moved. What survives is the *patch*: each commit's diff is unchanged, so
+  `git rebase` recognizes it as already upstream and drops it. Squashing is what destroys that,
+  because one combined commit's patch matches none of the originals individually.
+
+  Getting the reason wrong mattered in the direction that costs work rather than correctness: the
+  SHAs visibly differ, so the conclusion looks false and the manual `--onto` replay below gets run
+  when it is not needed. It is harmless there, and it is still required after a squash.
 
 ### Repository settings, for reference
 
@@ -409,7 +420,10 @@ Trunk-based: feature branches and `main`.
 - **Unresolved review threads block merge.**
 - **Merged branches are deleted.**
 
-### Stacked pull requests still need a manual rebase
+### A stacked pull request needs a manual rebase after a squash merge
+
+**After a rebase merge it does not** — `git rebase main` is clean, for the patch-id reason above.
+The rest of this section is about the squash case only.
 
 Deleting merged branches means GitHub retargets a stacked pull request to `main` on its own, so it
 no longer sits pointing at a branch that is going nowhere. **That fixes noticing the problem, not
