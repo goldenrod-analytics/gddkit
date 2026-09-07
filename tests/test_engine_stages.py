@@ -20,18 +20,18 @@ import pytest
 from conftest import INPUT_FORMS, ComputeSpy, is_chunked, to_numpy
 from gddkit import _cohorts, _engine, _errors, _params
 
-REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)  # boundaries at 100, 150, 225, 345
+STAGE_REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)  # boundaries at 100, 150, 225, 345
 NAMES = ("first", "second", "third", "fourth", "fifth")
 
 
 def acc() -> _params.AccumulationParams:
-    return _params.AccumulationParams(base=10.0, method="single_sine")
+    return _params.AccumulationParams(base_temp=10.0, method="single_sine")
 
 
 def ladder(**overrides) -> _params.StageParams:
     accumulation = acc()
     kwargs = {
-        "requirements": REQUIREMENTS,
+        "stage_requirements": STAGE_REQUIREMENTS,
         "stage_names": NAMES,
         "accumulation": accumulation,
         "derived_against": accumulation.version,
@@ -42,14 +42,14 @@ def ladder(**overrides) -> _params.StageParams:
 
 def one_cohort(stage="first", banked_age=0.0):
     return _cohorts.CohortSet(
-        (_cohorts.Cohort(stage=stage, banked_age=banked_age, weight=1.0),), ladder=ladder()
+        (_cohorts.Cohort(stage=stage, banked_age=banked_age, weight=1.0),), stage_params=ladder()
     )
 
 
 def stage_index(totals, cohorts=None, params=None):
     return to_numpy(
         _engine.stage_index(
-            np.asarray(totals, dtype=float), params=params or ladder(), cohorts=cohorts
+            np.asarray(totals, dtype=float), stage_params=params or ladder(), cohorts=cohorts
         )
     )
 
@@ -134,7 +134,7 @@ def test_the_stage_index_is_an_integer_array() -> None:
     """A category wearing an integer, not a measurement. Making it floating point
     to gain a missing value would cost four times the memory, and on a continental
     grid the unknown cells are most of them."""
-    got = _engine.stage_index(np.array([0.0, 100.0]), params=ladder(), cohorts=one_cohort())
+    got = _engine.stage_index(np.array([0.0, 100.0]), stage_params=ladder(), cohorts=one_cohort())
     assert np.issubdtype(np.asarray(got).dtype, np.integer)
 
 
@@ -166,10 +166,12 @@ def test_the_weighted_distribution_sums_to_one_wherever_the_cell_is_known() -> N
             _cohorts.Cohort(stage="second", banked_age=10.0, weight=0.5),
             _cohorts.Cohort(stage="third", banked_age=5.0, weight=0.25),
         ),
-        ladder=ladder(),
+        stage_params=ladder(),
     )
     got = to_numpy(
-        _engine.stage_distribution(np.array([0.0, 80.0, 200.0]), params=ladder(), cohorts=cohorts)
+        _engine.stage_distribution(
+            np.array([0.0, 80.0, 200.0]), stage_params=ladder(), cohorts=cohorts
+        )
     )
     np.testing.assert_allclose(got.sum(axis=-1), 1.0, atol=1e-12)
 
@@ -178,7 +180,7 @@ def test_with_one_cohort_all_the_weight_is_in_one_stage() -> None:
     """Which is what lets the plain entry point project a distribution to a stage
     index without computing anything of its own."""
     got = to_numpy(
-        _engine.stage_distribution(np.array([160.0]), params=ladder(), cohorts=one_cohort())
+        _engine.stage_distribution(np.array([160.0]), stage_params=ladder(), cohorts=one_cohort())
     )
     assert sorted(got[0].tolist()) == [0.0, 0.0, 0.0, 0.0, 1.0]
 
@@ -191,7 +193,7 @@ def test_a_remainder_crosses_a_transition_because_nothing_is_subtracted() -> Non
     A cohort that lands 10 past a boundary is 10 into the next stage, not 0.
     """
     got = to_numpy(
-        _engine.stage_distribution(np.array([160.0]), params=ladder(), cohorts=one_cohort())
+        _engine.stage_distribution(np.array([160.0]), stage_params=ladder(), cohorts=one_cohort())
     )
     assert got[0][2] == pytest.approx(1.0)  # 160 is 10 past the boundary at 150
     still_behind = stage_index([149.0], cohorts=one_cohort())[0]
@@ -219,10 +221,10 @@ def test_a_dense_stage_index_refuses_more_than_one_cohort() -> None:
             _cohorts.Cohort(stage="first", banked_age=0.0, weight=0.5),
             _cohorts.Cohort(stage="third", banked_age=0.0, weight=0.5),
         ),
-        ladder=ladder(),
+        stage_params=ladder(),
     )
     with pytest.raises(_errors.GddkitError):
-        _engine.stage_index(np.array([0.0, 100.0]), params=ladder(), cohorts=two)
+        _engine.stage_index(np.array([0.0, 100.0]), stage_params=ladder(), cohorts=two)
 
 
 # ------------------------------------------------------------------ warnings
@@ -234,7 +236,7 @@ def test_clearing_more_than_one_stage_in_a_day_warns_and_never_raises() -> None:
     their business rather than ours."""
     totals = np.array([0.0, 400.0])  # straight past four boundaries
     with pytest.warns(_errors.StageAdvanceWarning):
-        got = to_numpy(_engine.stage_index(totals, params=ladder(), cohorts=one_cohort()))
+        got = to_numpy(_engine.stage_index(totals, stage_params=ladder(), cohorts=one_cohort()))
     assert list(got) == [0, 4]
 
 
@@ -242,7 +244,7 @@ def test_the_warning_reports_what_was_observed_and_names_no_cause() -> None:
     """Not that the ladder is too fine -- that is an inference, and the inference
     was wrong the first time somebody made it next door."""
     with pytest.warns(_errors.StageAdvanceWarning) as recorded:
-        _engine.stage_index(np.array([0.0, 400.0]), params=ladder(), cohorts=one_cohort())
+        _engine.stage_index(np.array([0.0, 400.0]), stage_params=ladder(), cohorts=one_cohort())
     message = str(recorded[0].message).lower()
     assert "4" in message, "it must say how many stages were cleared"
     for inference in ("too fine", "wrong", "should"):
@@ -253,7 +255,7 @@ def test_advancing_one_stage_at_a_time_does_not_warn() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         _engine.stage_index(
-            np.array([0.0, 100.0, 150.0, 225.0, 345.0]), params=ladder(), cohorts=one_cohort()
+            np.array([0.0, 100.0, 150.0, 225.0, 345.0]), stage_params=ladder(), cohorts=one_cohort()
         )
 
 
@@ -263,7 +265,9 @@ def test_advancing_one_stage_at_a_time_does_not_warn() -> None:
 def test_every_input_form_gives_the_same_stages() -> None:
     totals = np.array([0.0, 100.0, np.nan, 250.0, 400.0])
     results = {
-        name: to_numpy(_engine.stage_index(form(totals), params=ladder(), cohorts=one_cohort()))
+        name: to_numpy(
+            _engine.stage_index(form(totals), stage_params=ladder(), cohorts=one_cohort())
+        )
         for name, form in INPUT_FORMS.items()
     }
     for name, values in results.items():
@@ -277,7 +281,7 @@ def test_a_chunked_input_is_never_evaluated(form_name: str) -> None:
     totals = np.array([0.0, 100.0, np.nan, 250.0, 400.0])
     with ComputeSpy() as spy:
         got = _engine.stage_index(
-            INPUT_FORMS[form_name](totals), params=ladder(), cohorts=one_cohort()
+            INPUT_FORMS[form_name](totals), stage_params=ladder(), cohorts=one_cohort()
         )
     assert not spy.evaluated
     assert is_chunked(got)

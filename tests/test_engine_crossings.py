@@ -19,18 +19,18 @@ import pytest
 from conftest import INPUT_FORMS, ComputeSpy, is_chunked, to_numpy
 from gddkit import _cohorts, _engine, _params
 
-REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)  # boundaries at 100, 150, 225, 345
+STAGE_REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)  # boundaries at 100, 150, 225, 345
 NAMES = ("first", "second", "third", "fourth", "fifth")
 
 
 def acc() -> _params.AccumulationParams:
-    return _params.AccumulationParams(base=10.0, method="single_sine")
+    return _params.AccumulationParams(base_temp=10.0, method="single_sine")
 
 
 def ladder(events=()) -> _params.StageParams:
     accumulation = acc()
     return _params.StageParams(
-        requirements=REQUIREMENTS,
+        stage_requirements=STAGE_REQUIREMENTS,
         stage_names=NAMES,
         accumulation=accumulation,
         derived_against=accumulation.version,
@@ -43,7 +43,7 @@ def one_cohort(banked_age=0.0, params=None):
     params = params or ladder()
     return _cohorts.CohortSet(
         (_cohorts.Cohort(stage=params.stage_names[0], banked_age=banked_age, weight=1.0),),
-        ladder=params,
+        stage_params=params,
     )
 
 
@@ -52,7 +52,7 @@ def crossings(totals, params=None, cohorts=None):
     return to_numpy(
         _engine.crossings(
             np.asarray(totals, dtype=float),
-            params=params,
+            stage_params=params,
             cohorts=cohorts or one_cohort(params=params),
         )
     )
@@ -144,7 +144,7 @@ def test_the_output_always_carries_a_boundary_dimension() -> None:
     things were requested -- the single-item branch is the one nobody exercises."""
     accumulation = acc()
     single = _params.StageParams(
-        requirements=(100.0,),
+        stage_requirements=(100.0,),
         stage_names=("before", "after"),
         accumulation=accumulation,
         derived_against=accumulation.version,
@@ -166,7 +166,7 @@ def test_a_grid_is_not_special() -> None:
     """time is the only dimension this library names; every other one comes out
     with the shape it went in with."""
     totals = np.array([[0.0, 0.0], [120.0, 10.0], [400.0, 20.0]])
-    got = to_numpy(_engine.crossings(totals, params=ladder(), cohorts=one_cohort()))
+    got = to_numpy(_engine.crossings(totals, stage_params=ladder(), cohorts=one_cohort()))
     assert got.shape == (4, 2), f"expected boundaries x cells, got {got.shape}"
     assert got[0, 0] == 1
     assert got[0, 1] == _engine.NEVER_CROSSED
@@ -182,7 +182,7 @@ def test_events_come_back_as_their_own_output() -> None:
     params = ladder(events=(_params.IntoStage("hatch", stage="first", degree_days=80.0),))
     got = to_numpy(
         _engine.event_crossings(
-            np.array([0.0, 50.0, 90.0]), params=params, cohorts=one_cohort(params=params)
+            np.array([0.0, 50.0, 90.0]), stage_params=params, cohorts=one_cohort(params=params)
         )
     )
     assert got.shape == (1,)
@@ -193,7 +193,7 @@ def test_both_outputs_exist_even_when_no_events_are_defined() -> None:
     """An empty axis rather than a missing output. A shape that depends on how
     many things were asked for is the thing already refused above."""
     got = to_numpy(
-        _engine.event_crossings(np.array([0.0, 400.0]), params=ladder(), cohorts=one_cohort())
+        _engine.event_crossings(np.array([0.0, 400.0]), stage_params=ladder(), cohorts=one_cohort())
     )
     assert got.shape == (0,)
 
@@ -205,9 +205,9 @@ def test_events_are_not_merged_into_the_boundary_axis() -> None:
     params = ladder(events=(_params.IntoStage("hatch", stage="first", degree_days=80.0),))
     cohorts = one_cohort(params=params)
     totals = np.array([0.0, 90.0, 400.0])
-    stages = to_numpy(_engine.crossings(totals, params=params, cohorts=cohorts))
-    events = to_numpy(_engine.event_crossings(totals, params=params, cohorts=cohorts))
-    assert len(stages) == len(REQUIREMENTS)
+    stages = to_numpy(_engine.crossings(totals, stage_params=params, cohorts=cohorts))
+    events = to_numpy(_engine.event_crossings(totals, stage_params=params, cohorts=cohorts))
+    assert len(stages) == len(STAGE_REQUIREMENTS)
     assert len(events) == 1
 
 
@@ -224,18 +224,18 @@ def test_an_event_inside_a_stage_matches_a_ladder_that_splits_that_stage() -> No
 
     anchored = ladder(events=(_params.IntoStage("hatch", stage="first", degree_days=80.0),))
     by_event = to_numpy(
-        _engine.event_crossings(totals, params=anchored, cohorts=one_cohort(params=anchored))
+        _engine.event_crossings(totals, stage_params=anchored, cohorts=one_cohort(params=anchored))
     )
 
     accumulation = acc()
     split = _params.StageParams(
-        requirements=(80.0, 20.0, 50.0, 75.0, 120.0),
+        stage_requirements=(80.0, 20.0, 50.0, 75.0, 120.0),
         stage_names=("first-a", "first-b", "second", "third", "fourth", "fifth"),
         accumulation=accumulation,
         derived_against=accumulation.version,
     )
     by_boundary = to_numpy(
-        _engine.crossings(totals, params=split, cohorts=one_cohort(params=split))
+        _engine.crossings(totals, stage_params=split, cohorts=one_cohort(params=split))
     )
 
     assert by_event[0] == by_boundary[0], "the event and the boundary name the same day"
@@ -247,7 +247,7 @@ def test_an_event_inside_a_stage_matches_a_ladder_that_splits_that_stage() -> No
 def test_every_input_form_gives_the_same_crossings() -> None:
     totals = np.array([0.0, 120.0, np.nan, 400.0])
     results = {
-        name: to_numpy(_engine.crossings(form(totals), params=ladder(), cohorts=one_cohort()))
+        name: to_numpy(_engine.crossings(form(totals), stage_params=ladder(), cohorts=one_cohort()))
         for name, form in INPUT_FORMS.items()
     }
     for name, values in results.items():
@@ -261,7 +261,7 @@ def test_a_chunked_input_is_never_evaluated(form_name: str) -> None:
     totals = np.array([0.0, 120.0, np.nan, 400.0])
     with ComputeSpy() as spy:
         got = _engine.crossings(
-            INPUT_FORMS[form_name](totals), params=ladder(), cohorts=one_cohort()
+            INPUT_FORMS[form_name](totals), stage_params=ladder(), cohorts=one_cohort()
         )
     assert not spy.evaluated
     assert is_chunked(got)

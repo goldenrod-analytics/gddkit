@@ -17,14 +17,14 @@ import pytest
 
 from gddkit import _biofix, _errors, _params
 
-REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
+STAGE_REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
 NAMES = ("first", "second", "third", "fourth", "fifth")
 
 
 def acc(**overrides) -> _params.AccumulationParams:
     kwargs = {
-        "base": 10.0,
-        "upper": 30.0,
+        "base_temp": 10.0,
+        "upper_temp": 30.0,
         "cutoff": "horizontal",
         "method": "single_sine",
         "biofix": _biofix.FixedDate(month=1, day=1),
@@ -36,7 +36,7 @@ def acc(**overrides) -> _params.AccumulationParams:
 def ladder(**overrides) -> _params.StageParams:
     accumulation = overrides.pop("accumulation", None) or acc()
     kwargs = {
-        "requirements": REQUIREMENTS,
+        "stage_requirements": STAGE_REQUIREMENTS,
         "stage_names": NAMES,
         "accumulation": accumulation,
         "derived_against": accumulation.version,
@@ -56,12 +56,12 @@ def test_requirements_are_kept_per_stage_and_not_collapsed() -> None:
     """Do not "simplify" these back into cumulative thresholds. If stages ever
     get their own base temperatures a single accumulator stops being meaningful,
     and the boundaries can no longer be differenced back apart."""
-    assert ladder().requirements == REQUIREMENTS
+    assert ladder().stage_requirements == STAGE_REQUIREMENTS
 
 
 def test_it_is_frozen() -> None:
     with pytest.raises(AttributeError):
-        ladder().requirements = (1.0,)
+        ladder().stage_requirements = (1.0,)
 
 
 def test_it_compares_by_value() -> None:
@@ -74,12 +74,12 @@ def test_a_requirement_of_zero_or_less_raises(bad: float) -> None:
     """A stage every cohort passes through instantly is not biologically
     possible, so it is a mistake in a parameter file."""
     with pytest.raises(_errors.ParameterError):
-        ladder(requirements=(100.0, bad, 75.0), stage_names=("a", "b", "c", "d"))
+        ladder(stage_requirements=(100.0, bad, 75.0), stage_names=("a", "b", "c", "d"))
 
 
 def test_an_empty_ladder_raises() -> None:
     with pytest.raises(_errors.ParameterError):
-        ladder(requirements=(), stage_names=("only",))
+        ladder(stage_requirements=(), stage_names=("only",))
 
 
 @pytest.mark.parametrize(
@@ -122,7 +122,7 @@ def test_duplicate_stage_names_raise() -> None:
 def test_the_final_stage_has_no_requirement_and_absorbs() -> None:
     """N requirements, N+1 names: nothing takes a cohort out of the last one."""
     params = ladder()
-    assert len(params.stage_names) == len(params.requirements) + 1
+    assert len(params.stage_names) == len(params.stage_requirements) + 1
     assert params.requirement_of("fifth") is None
 
 

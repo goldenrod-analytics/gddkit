@@ -28,7 +28,7 @@ __all__ = ["MAX_UNWARNED_COHORTS", "Cohort", "CohortSet"]
 #: Above this many cohorts, building a set warns.
 #:
 #: The work is boundaries x cohorts x days, so it multiplies -- one review found
-#: that fifty bins would stop a job finishing. And the ladder is a step function,
+#: that fifty bins would stop a job finishing. And the stage_params is a step function,
 #: so a finer discretisation converges: past a handful, more cohorts buy decimal
 #: places on a distribution nobody can parameterise that precisely.
 #:
@@ -59,7 +59,7 @@ class Cohort:
 class CohortSet:
     """A validated population, and the offsets the engine actually uses.
 
-    A stage and a banked age collapse to one offset on the axis the ladder lays
+    A stage and a banked age collapse to one offset on the axis the stage_params lays
     out, so every cohort advances by the same amount each day and nothing needs a
     per-cohort code path. The conversion loses nothing while a cohort is partway
     through its stage, which is why a banked age at or beyond its own stage's
@@ -71,7 +71,7 @@ class CohortSet:
         self,
         cohorts: tuple[Cohort, ...] | list[Cohort],
         *,
-        ladder: StageParams,
+        stage_params: StageParams,
         keep: float | None = None,
     ) -> None:
         cohorts = tuple(cohorts)
@@ -79,7 +79,7 @@ class CohortSet:
             raise CohortStateError("a cohort set needs at least one cohort")
 
         for cohort in cohorts:
-            self._check(cohort, ladder)
+            self._check(cohort, stage_params)
 
         total = math.fsum(cohort.weight for cohort in cohorts)
         if abs(total - 1.0) > _WEIGHT_TOLERANCE:
@@ -92,7 +92,7 @@ class CohortSet:
             warnings.warn(
                 f"{len(cohorts)} cohorts is more than the {MAX_UNWARNED_COHORTS} "
                 f"this library expects. The work is boundaries x cohorts x days, so "
-                f"it multiplies. And the ladder is a step function, so a finer "
+                f"it multiplies. And the stage_params is a step function, so a finer "
                 f"discretisation converges -- past a handful, more cohorts buy "
                 f"precision the input distribution cannot justify. To check that "
                 f"for your own parameters, run with N and with 2N and compare the "
@@ -102,19 +102,19 @@ class CohortSet:
             )
 
         self.cohorts: Final = cohorts
-        self.ladder: Final = ladder
+        self.stage_params: Final = stage_params
         self.keep: Final = keep
         self.weights: Final = tuple(cohort.weight for cohort in cohorts)
         self.offsets: Final = tuple(
-            ladder.boundary_before(cohort.stage) + cohort.banked_age for cohort in cohorts
+            stage_params.boundary_before(cohort.stage) + cohort.banked_age for cohort in cohorts
         )
 
     @staticmethod
-    def _check(cohort: Cohort, ladder: StageParams) -> None:
-        if cohort.stage not in ladder.stage_names:
+    def _check(cohort: Cohort, stage_params: StageParams) -> None:
+        if cohort.stage not in stage_params.stage_names:
             raise CohortStateError(
-                f"cohort stage {cohort.stage!r} is not in this ladder. Its stages "
-                "are " + ", ".join(repr(name) for name in ladder.stage_names) + "."
+                f"cohort stage {cohort.stage!r} is not in this stage_params. Its stages "
+                "are " + ", ".join(repr(name) for name in stage_params.stage_names) + "."
             )
         if cohort.weight < 0:
             raise CohortStateError(f"cohort weight must not be negative, got {cohort.weight}")
@@ -122,7 +122,7 @@ class CohortSet:
             raise CohortStateError(
                 f"cohort banked age must not be negative, got {cohort.banked_age}"
             )
-        requirement = ladder.requirement_of(cohort.stage)
+        requirement = stage_params.requirement_of(cohort.stage)
         if requirement is not None and cohort.banked_age >= requirement:
             raise CohortStateError(
                 f"a cohort in {cohort.stage!r} has banked {cohort.banked_age}, which "
@@ -138,7 +138,7 @@ class CohortSet:
     def from_distribution(
         cls,
         *,
-        ladder: StageParams,
+        stage_params: StageParams,
         stage: str,
         quantity: str,
         shape: str,
@@ -185,7 +185,7 @@ class CohortSet:
 
         midpoints, weights = _discretise(shape, mean, variance, low, high, count, keep)
 
-        requirement = ladder.requirement_of(stage)
+        requirement = stage_params.requirement_of(stage)
         cohorts = tuple(
             Cohort(
                 stage=stage,
@@ -194,7 +194,7 @@ class CohortSet:
             )
             for value, weight in zip(midpoints, weights, strict=True)
         )
-        return cls(cohorts, ladder=ladder, keep=keep)
+        return cls(cohorts, stage_params=stage_params, keep=keep)
 
 
 def _to_banked_age(value: float, quantity: str, requirement: float | None, stage: str) -> float:

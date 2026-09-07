@@ -16,14 +16,14 @@ import pytest
 
 from gddkit import _biofix, _errors, _params
 
-REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
+STAGE_REQUIREMENTS = (100.0, 50.0, 75.0, 120.0)
 NAMES = ("first", "second", "third", "fourth", "fifth")
 
 
 def acc(**overrides) -> _params.AccumulationParams:
     kwargs = {
-        "base": 10.0,
-        "upper": 30.0,
+        "base_temp": 10.0,
+        "upper_temp": 30.0,
         "cutoff": "horizontal",
         "method": "single_sine",
         "biofix": _biofix.FixedDate(month=1, day=1),
@@ -34,7 +34,7 @@ def acc(**overrides) -> _params.AccumulationParams:
 
 def ladder(accumulation, derived_against=None, **overrides) -> _params.StageParams:
     kwargs = {
-        "requirements": REQUIREMENTS,
+        "stage_requirements": STAGE_REQUIREMENTS,
         "stage_names": NAMES,
         "accumulation": accumulation,
         "derived_against": accumulation.version if derived_against is None else derived_against,
@@ -52,8 +52,8 @@ def test_a_matching_pair_constructs_and_records_the_version() -> None:
 def test_a_mismatched_pair_raises_when_the_stage_parameters_are_constructed() -> None:
     """At construction, not at first use. A mismatch found mid-season is found
     too late, and the stage object is the one making the claim."""
-    derived_under = acc(base=10.0)
-    running_under = acc(base=12.0)
+    derived_under = acc(base_temp=10.0)
+    running_under = acc(base_temp=12.0)
     with pytest.raises(_errors.ParameterMismatch):
         ladder(running_under, derived_against=derived_under.version)
 
@@ -63,7 +63,7 @@ def test_editing_any_accumulation_value_invalidates_a_stage_set_derived_earlier(
     and every requirement in the file silently starts meaning something else."""
     original = acc()
     stages_version = original.version
-    for change in ({"base": 11.0}, {"method": "single_triangle"}, {"cutoff": "vertical"}):
+    for change in ({"base_temp": 11.0}, {"method": "single_triangle"}, {"cutoff": "vertical"}):
         with pytest.raises(_errors.ParameterMismatch):
             ladder(acc(**change), derived_against=stages_version)
 
@@ -87,8 +87,8 @@ def test_a_pairing_failure_is_not_a_units_failure() -> None:
 
 def test_the_refusal_names_both_versions() -> None:
     """So a caller can tell which of the two they need to go and look at."""
-    derived_under = acc(base=10.0)
-    running_under = acc(base=12.0)
+    derived_under = acc(base_temp=10.0)
+    running_under = acc(base_temp=12.0)
     with pytest.raises(_errors.ParameterMismatch) as caught:
         ladder(running_under, derived_against=derived_under.version)
     message = str(caught.value)
@@ -130,3 +130,83 @@ def test_the_check_happens_where_the_two_objects_meet() -> None:
     refuses."""
     accumulation = acc(biofix=_biofix.PrecedingStage("second"))
     assert accumulation.biofix.stage == "second"
+
+
+# ------------------------------------------- the ordinary way to build a pair
+
+
+def test_derived_from_fills_in_the_binding_so_a_caller_never_types_it() -> None:
+    """The explicit form makes you mention the accumulation object twice -- once
+    as the object and once as its version -- which reads as ceremony when both
+    come from the same place. This says the sentence that is actually true: this
+    ladder was derived from those parameters."""
+    accumulation = acc()
+    stages = _params.StageParams.derived_from(
+        accumulation,
+        stage_requirements=STAGE_REQUIREMENTS,
+        stage_names=NAMES,
+    )
+    assert stages.derived_against == accumulation.version
+
+
+def test_derived_from_produces_exactly_what_the_explicit_form_does() -> None:
+    """A convenience constructor that could diverge would be a second code path."""
+    accumulation = acc()
+    assert _params.StageParams.derived_from(
+        accumulation, stage_requirements=STAGE_REQUIREMENTS, stage_names=NAMES
+    ) == ladder(accumulation)
+
+
+def test_a_recorded_version_that_agrees_constructs() -> None:
+    """The parameter-file case: a file records which accumulation parameters its
+    numbers were measured under, and the live object is built from config."""
+    accumulation = acc()
+    stages = _params.StageParams.derived_from(
+        accumulation,
+        stage_requirements=STAGE_REQUIREMENTS,
+        stage_names=NAMES,
+        recorded_version=accumulation.version,
+    )
+    assert stages.derived_against == accumulation.version
+
+
+def test_a_recorded_version_that_disagrees_raises() -> None:
+    """This is the only way the check can catch anything through this
+    constructor. Without a recorded version the hash is taken from the very
+    object being paired, so it cannot disagree -- which is why the explicit form
+    has to stay."""
+    with pytest.raises(_errors.ParameterMismatch):
+        _params.StageParams.derived_from(
+            acc(base_temp=12.0),
+            stage_requirements=STAGE_REQUIREMENTS,
+            stage_names=NAMES,
+            recorded_version=acc(base_temp=10.0).version,
+        )
+
+
+def test_events_pass_through_the_constructor_and_are_converted() -> None:
+    accumulation = acc()
+    stages = _params.StageParams.derived_from(
+        accumulation,
+        stage_requirements=STAGE_REQUIREMENTS,
+        stage_names=NAMES,
+        events=(_params.IntoStage("hatch", stage="first", degree_days=80.0),),
+    )
+    assert stages.events[0].offset == pytest.approx(80.0)
+
+
+@pytest.mark.parametrize(
+    ("requirements", "names"),
+    [
+        ((100.0, 0.0, 75.0), ("a", "b", "c", "d")),  # a requirement of zero
+        (STAGE_REQUIREMENTS, ("one", "two", "three", "four")),  # one name too few
+        (STAGE_REQUIREMENTS, ("a", "b", "b", "d", "e")),  # a duplicate name
+    ],
+)
+def test_every_ladder_rule_still_fires_through_this_constructor(
+    requirements: tuple[float, ...], names: tuple[str, ...]
+) -> None:
+    """A convenience constructor that skipped validation would be the second door
+    the design refuses."""
+    with pytest.raises(_errors.ParameterError):
+        _params.StageParams.derived_from(acc(), stage_requirements=requirements, stage_names=names)
