@@ -1,0 +1,18 @@
+field,value,units,where_it_appears
+lower_developmental_threshold,7.2,degC,LBAM.params eggLDT/larvaeLDT/pupaeLDT/adultLDT; metadata.txt
+upper_developmental_threshold,31.1,degC,LBAM.params eggUDT/larvaeUDT/pupaeUDT/adultUDT; metadata.txt
+calctype,triangle,,LBAM.params calctype; metadata.txt "Degree-day calculation method"
+start_day_of_year,1,day,metadata.txt "Start day-of-year"
+overwintering_stage,OL,,LBAM.params owstage; metadata.txt "Overwintering Stage"
+stage_order,OL;P;A;E;L,,LBAM.params stgorder
+OWlarvae_requirement,147,degC day,LBAM.params OWlarvaeDD
+pupa_requirement,128,degC day,LBAM.params pupDD; metadata.txt "Pupae DDs"
+adult_requirement,71,degC day,LBAM.params adultDD; metadata.txt "Adult DDs"
+egg_requirement,127,degC day,LBAM.params eggDD; metadata.txt "Egg DDs"
+larva_requirement,408,degC day,LBAM.params larvaeDD; metadata.txt "Larvae DDs"
+cited_adult_flight_total,275,degC day,LBAM.params comment on OWlarvaeDD
+event_egg_hatch_into_egg,126,degC day,LBAM.params eggEventDD; metadata.txt "Egg Event DDs"
+event_larval_development_into_larva,203,degC day,LBAM.params larvaeEventDD; metadata.txt "Larvae Event DDs"
+event_adult_emergence_into_pupa,128,degC day,LBAM.params pupaeEventDD; metadata.txt "Pupae Event DDs"
+event_egg_laying_into_adult,22,degC day,LBAM.params adultEventDD; metadata.txt "Adult Event DDs"
+event_OW_fraction_of_OWlarvae,0.5,1,LBAM.params OWEventP
