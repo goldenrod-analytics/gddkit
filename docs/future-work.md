@@ -55,6 +55,21 @@ a cohort's banked age converts when it crosses into a stage on a different base
 — which is the part with no obvious right answer, since banked age is denominated
 in the units of the base it was accumulated on.
 
+**A narrow piece of this is reachable today by composing two runs**, and
+`requirements.md` §5 says how — but only at a single point, so this entry stays
+open and the status line above still reads out of scope. Chaining sidesteps the
+hard part: nothing but a calendar date crosses between the runs, and a date means
+the same thing under any base, so no banked age is ever converted. What it does
+not give is a grid, a single answer spanning both runs, or anything a caller does
+not assemble themselves.
+
+**And the grid case is blocked by the entry below rather than by this one.** A
+first run produces a crossing date per cell, and `accumulate` takes one start
+for the whole array, so chaining across a grid needs the spatially varying
+biofix. **These are one obstacle, not two**: closing the per-cell start would
+deliver per-stage bases on grids with no further work here, which is worth
+knowing before anyone estimates either in isolation.
+
 ---
 
 ## Reference values for methods we cannot currently verify

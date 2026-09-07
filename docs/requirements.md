@@ -67,7 +67,8 @@ Permanent exclusions, not "later" items.
 - **No per-stage base temperatures** in the first release. Every stage shares
   one base. The per-stage *storage* in §4.3 stays, because it costs nothing and
   is what keeps the door open; walking through it is a redesign, recorded in
-  `docs/future-work.md`.
+  `docs/future-work.md`. **A caller who needs two bases can compose two runs
+  today** — see §5, which says how and what it costs.
 - **No CLI** in the first release.
 
 ---
@@ -424,6 +425,58 @@ construction refuses a mismatched pair. The safety property survives the split.
 completion of a preceding stage. A bare date cannot express "first observed
 occurrence", which is a fact about the representation rather than about any
 particular species.
+
+**Per-stage base temperatures are not implemented. There is a composition that
+reaches two of them at a single point, and it does not work on a grid.**
+Recorded 2026-09-06 because it was reconstructible from the biofix rules and the
+ladder rules together and stated by neither — but recorded with its limit in the
+same breath, because a grid is the ordinary case here and a capability that
+excludes one is not a capability this library can be said to have.
+
+A parameter set carries one base temperature, so a species whose egg stage
+develops on a different threshold from its later stages cannot be one parameter
+set. It can be two, chained: run the engine over the first stage under its own
+base, take the date that stage completed, and hand that date in as the biofix of
+a second run under the second base.
+
+```
+run 1:  base 4 °C,  ladder = [overwintering]      -> a crossing date
+run 2:  base 10 °C, ladder = [egg, larva, pupa],  biofix = that date
+```
+
+**What makes it work is that the handoff is a date.** A date means the same
+thing under any base temperature. A banked age does not: degree days above 4 °C
+and degree days above 10 °C are different quantities, and converting between
+them is the part `docs/future-work.md` records as having no obvious right
+answer. Chaining never has to convert, because nothing but a calendar date
+crosses between the runs.
+
+**It works at a single point and nowhere else, and that is the headline rather
+than a footnote.** Run 1 produces a crossing date *per cell*, and §6's `start`
+takes one position for the whole array. There is no way to hand a grid of dates
+back in. So this reaches a time series at one location, and a library whose
+purpose is to treat a grid and a point alike offers it for one of those two.
+
+Anyone reading this as "per-stage bases are available" has read it wrong. They
+are not. What exists is an escape hatch for a narrow case, worth knowing about
+because somebody modelling a single site can use it today and would otherwise
+wait for a redesign.
+
+**The rest of what it costs.** One run per base rather than one per season. The
+caller holds the chain, so nothing here reports the two runs together and no
+single output spans them. And the second run's biofix rule names a stage
+deliberately absent from its own ladder, which is the one case where a
+preceding-stage rule is a real anchor rather than a boundary the ladder already
+contains.
+
+**One thing it does have over a built-in version**, which is a reason to keep it
+rather than a reason to call it finished: each run carries its own parameter set,
+so each stays separately citable — which matters exactly when the two thresholds
+come from different sources, which is the case that motivates wanting them.
+
+**Closing the grid case is one piece of work, not two.** The obstacle is the
+spatially varying biofix that `docs/future-work.md` defers, and closing it would
+deliver per-stage bases on grids with nothing further needed here.
 
 **Nothing prevents an accumulation window from spanning a year boundary.** A
 window is defined by its start and end dates; if a species' window opens in

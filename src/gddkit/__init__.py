@@ -10,10 +10,13 @@ labelled layer that validates its inputs exists, because a door that computes a
 plausible answer while skipping the unit checks is worse than no door.
 """
 
+from ._biofix import FIRST_DAY, FixedDate, ObservedEvent, PrecedingStage
+from ._cohorts import MAX_UNWARNED_COHORTS, Cohort, CohortSet
 from ._errors import (
     BiofixNotSupplied,
     BiofixUnresolved,
     CallError,
+    CohortCountWarning,
     CohortStateError,
     ContractAttributeMissing,
     DataError,
@@ -28,8 +31,30 @@ from ._errors import (
     UnitsError,
     UnknownMethod,
 )
+from ._params import (
+    AccumulationParams,
+    CumulativeFromBiofix,
+    FractionOfStage,
+    IntoStage,
+    StageEvent,
+    StageParams,
+)
 
 __all__ = [
+    "FIRST_DAY",
+    "MAX_UNWARNED_COHORTS",
+    "AccumulationParams",
+    "Cohort",
+    "CohortCountWarning",
+    "CohortSet",
+    "CumulativeFromBiofix",
+    "FixedDate",
+    "FractionOfStage",
+    "IntoStage",
+    "ObservedEvent",
+    "PrecedingStage",
+    "StageEvent",
+    "StageParams",
     "BiofixNotSupplied",
     "BiofixUnresolved",
     "CallError",
