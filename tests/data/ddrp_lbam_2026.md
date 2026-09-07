@@ -314,9 +314,56 @@ rows of site, coordinates, year, observed day of year and predicted day of year;
 lanternfly paper (Barker, Beyer & Coop, 2025, *Insects* 16(8): 790) carries two similar tables; and
 the 2020 paper's S2 Table gives predicted first spring egg laying at the same Salinas cell, 23
 March 2019 and 15 March 2020. Each of those is a whole model run — cohorts, ladder and events —
-and reproducing one needs two things this work does not have: the weather back to 1 January of the
-year, and an answer to which of DDRP's two across-cohort outputs, the average date or the earliest,
-the authors extracted. The second is a question for the authors rather than a reading.
+and reproducing one needs the weather back to 1 January of the year, and a decision about which of
+DDRP's across-cohort outputs the authors extracted.
+
+**Both of those are now answered, on 2026-09-07, and this section previously said one of them was
+not.** It said the reduction was "a question for the authors rather than a reading". It is a
+reading: DDRP is open source, and the reduction is in `DDRP_v3.R`.
+
+**DDRP writes two across-cohort outputs and names them.** Read from
+`github.com/bbarker505/ddrp_v3`, `DDRP_v3.R`, around lines 2150-2167 — line numbers approximate,
+the file is the citation:
+
+```r
+avg_PEM <- weighted.mean(PEM_r, relpopsize, na.rm = TRUE)
+names(avg_PEM) <- "Avg"
+...
+min_PEM <- min(PEM_r, na.rm = TRUE)
+names(min_PEM) <- "Earliest"
+```
+
+So a pest event date is reduced across cohorts **two ways, both saved**: a mean weighted by
+`relpopsize`, which is the same relative population size this directory's cohort table records, and
+a plain minimum. The output files are named `Avg_*` and `Earliest_*`, so a published figure or table
+can be attributed by which of the two it came from rather than guessed at.
+
+**Both are reproducible here**, and neither needs anything the library lacks. `crossings` returns
+one row per cohort and carries `cohort_weights` in row order, so the weighted mean is those weights
+against that column, and the earliest is its minimum. That the weights travel with the array is what
+makes this a calculation rather than a bookkeeping exercise.
+
+**Two further things worth recording from the same reading**, because both are modelling decisions
+rather than implementation details:
+
+- The stage-count output is **not** reduced across cohorts at all. DDRP takes the middle cohort —
+  `middle_cohort <- ceiling(ncohort/2)` — on the stated grounds that "most of the population will be
+  in the middle". That is a different claim from a weighted average and would not agree with one on
+  a skewed distribution.
+- The per-cohort rasters are **deleted after aggregation**. So the per-cohort intermediate results
+  are not recoverable from a DDRP run's output, which is why the metadata tables this directory
+  cites are the only per-cohort numbers they publish.
+
+**And the weather is no longer missing.** DDRP starts on day of year 1 by default, so reproducing
+the 15 March 2020 first-spring-egg-laying prediction at this cell needs 1 January to 15 March 2020 —
+75 days, all of them already inside `prism_salinas_2019_2020.csv`, which runs to 15 March 2020.
+Nothing further has to be fetched to attempt it.
+
+**What that leaves.** Attempting it is still work rather than a formality, and it must not be done
+by computing both reductions and keeping whichever matches — that is the circularity this file
+already warns about over the base temperature. The honest shape is to report both numbers against
+the published date and say which agrees, treating a match as consistency rather than as
+confirmation, unless the paper or the figure names the output it came from.
 
 **Also unvalidated:** the overwintering event, which cannot be expressed; anything past the first
 generation, because this ladder does not cycle; and the multi-stage advance, which DDRP cannot do
