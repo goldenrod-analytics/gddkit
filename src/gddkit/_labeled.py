@@ -311,15 +311,27 @@ def daily_attrs(*, units: str, accumulation: Any) -> dict[str, Any]:
     }
 
 
-def accumulated_attrs(*, units: str, accumulation: Any, start: Any) -> dict[str, Any]:
+def accumulated_attrs(
+    *, degree_day_units: str, threshold_units: str, accumulation: Any, start: Any
+) -> dict[str, Any]:
     """The same numbers, summed.
 
     The unit is the same as the daily one, and that is not an exception --
-    summing does not change what the numbers are. It is simply what the
-    construction returns.
+    summing does not change what the numbers are.
+
+    **It takes the degree-day units already derived, not the temperature units.**
+    Its input is a daily degree-day array, whose units are already ``degC day``;
+    deriving again would produce ``degC day day``. That is what the first version
+    did, and no unit test caught it because every one of them called this
+    function directly with temperature units rather than through the sequence a
+    caller types.
     """
-    attrs = daily_attrs(units=units, accumulation=accumulation)
-    attrs["long_name"] = "accumulated degree days"
+    attrs: dict[str, Any] = {
+        "units": degree_day_units,
+        "units_metadata": "temperature: difference",
+        "long_name": "accumulated degree days",
+        **_method_attrs(accumulation, threshold_units),
+    }
     attrs["accumulation_start"] = str(start)
     return attrs
 

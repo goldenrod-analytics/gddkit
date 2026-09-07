@@ -10,6 +10,16 @@ labelled layer that validates its inputs exists, because a door that computes a
 plausible answer while skipping the unit checks is worse than no door.
 """
 
+from ._api import (
+    accumulate,
+    crossings,
+    daily_gdd,
+    event_crossings,
+    phenology,
+    resolve_biofix,
+    stage_distribution,
+    stage_index,
+)
 from ._biofix import FIRST_DAY, FixedDate, ObservedEvent, PrecedingStage
 from ._cohorts import MAX_UNWARNED_COHORTS, Cohort, CohortSet
 from ._errors import (
@@ -43,6 +53,14 @@ from ._params import (
 
 __all__ = [
     "FIRST_DAY",
+    "accumulate",
+    "crossings",
+    "daily_gdd",
+    "event_crossings",
+    "phenology",
+    "resolve_biofix",
+    "stage_distribution",
+    "stage_index",
     "MAX_UNWARNED_COHORTS",
     "AccumulationParams",
     "Cohort",

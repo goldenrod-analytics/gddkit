@@ -287,8 +287,10 @@ def test_accumulated_units_equal_daily_units_and_that_is_not_an_exception() -> N
     function that set the unit to something wrong, and fail on accumulation.
     """
     daily = _labeled.daily_attrs(units="degC", accumulation=None)
-    accumulated = _labeled.accumulated_attrs(units="degC", accumulation=None, start=0)
-    assert accumulated["units"] == daily["units"]
+    accumulated = _labeled.accumulated_attrs(
+        degree_day_units=daily["units"], threshold_units="degC", accumulation=None, start=0
+    )
+    assert accumulated["units"] == daily["units"] == "degC day"
 
 
 def test_every_output_carries_the_package_version_and_the_day_definition() -> None:
