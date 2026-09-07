@@ -38,7 +38,7 @@ coordinates that only a labelled array has.
         │                                                          │
         │  ◀───────────────────────────────────────────────────────┘  both paths continue
         ▼
-  _validate: arguments, parameter pairing, cohort state
+  _params / _cohorts / _cutoffs: each type checks itself on construction
         │
         ▼
   _kernels   per-day degree days, composed only of universal functions   [pure]
@@ -62,7 +62,7 @@ gone wrong.
 | `_engine` | pure | accumulation, the stage ladder, cohorts, crossings |
 | `_params` | pure | the two parameter objects and the check that binds them |
 | `_biofix` | pure | the biofix rule types, and resolving one to a position |
-| `_validate` | pure | argument and state checking that needs no labels |
+| `_cohorts` | pure | cohort state, and building it from a distribution |
 | `_labeled` | labelled | attributes, coordinates, the time axis; no arithmetic |
 | `_errors` | pure | the exception hierarchy and the warnings, imported by everything |
 | `py.typed` | — | the marker that makes the annotations reach a consumer |
@@ -142,16 +142,25 @@ already a position.
 **How it is tested.** Each rule kind resolved against a known axis, and the two refusals — a rule
 needing an observation that was not supplied, and a position outside the axis.
 
-### `_validate.py` — checking that needs no labels (pure)
+### `_cohorts.py` — cohort state, and building it from a distribution (pure)
 
-**Job.** Argument checks, cohort state checks, and the ladder rules of §5.4.
+**Job.** Hold a cohort's stage, banked age and weight; check a set of them against the ladder; and
+turn a described distribution of emergence times or banked ages into weighted cohorts.
 
-**What it does not do.** It does not touch the numerical guards, which live inside the arithmetic
-and cannot move here without costing the property in §4.1 — see §4.4.
+**What it does not do.** It computes no degree days and holds no per-cohort code path. A cohort
+collapses to one offset on the ladder, which is what lets one cohort and fifty run the same code.
+
+**There is no `_validate.py`, and this document described one until 2026-09-07.** The plan was a
+single module for argument, pairing and cohort-state checking. What was built validates each thing
+where its type lives instead: `_params` checks the two parameter objects and the binding between
+them, `_cohorts` checks cohort state against the ladder, and `_cutoffs` checks the method and the
+cutoff against each other. That is the better shape — a check sitting next to the type it
+constrains cannot be forgotten when the type gains a field — but the document went on describing
+the module that was never built.
 
 ### `_errors.py` — the exception hierarchy (pure)
 
-**Job.** Hold the exception hierarchy and the two warnings, and nothing else (§10). It imports
+**Job.** Hold the exception hierarchy and the warnings, and nothing else (§10). It imports
 nothing of ours, so every other module can import it without a cycle.
 
 **What it does not do.** It raises nothing itself, and it holds no logic deciding which error
@@ -166,8 +175,11 @@ way out: build the output's metadata from scratch and attach whatever the caller
 
 **What it does not do.** No arithmetic, and it never re-implements or wraps a kernel.
 
-Import xarray inside this module as `import xarray`, not `as xr`, so a reader cannot mistake
-library code for the conventional alias in a consumer's script.
+Where xarray is imported at all, import it as `import xarray`, not `as xr`, so a reader cannot
+mistake library code for the conventional alias in a consumer's script. This module does not
+currently import it: reading attributes, dimension names and coordinates needs no reference to the
+type. The import lives in `_engine`, inside the two helpers that assemble an axis the input did not
+have, which is the one place a labelled object has to be constructed rather than operated on.
 
 ---
 
@@ -369,7 +381,7 @@ correct limit.
 **Neither guard may move into validation.** Identifying which cells are degenerate produces a
 mask, and applying different treatment per cell is the construct §4.1 excludes — so guarding at
 the entry point does not remove the problem, it relocates it somewhere the loss is harder to see.
-The realistic future failure is someone tidying the kernels, moving the guards into `_validate`,
+The realistic future failure is someone tidying the kernels, moving the guards into a shared validation module,
 every test still passing on plain arrays, and chunked evaluation breaking quietly. This is also
 why warnings are never suppressed: there is no other place to fix them.
 
@@ -1201,10 +1213,15 @@ heard of this library still catches what it would expect to. The root inherits `
 nothing else. These names are part of the public surface, so they carry the same freedom to change
 before 1.0 as the rest of it.
 
-**Two warnings, which are not failures.** `ProvenanceWarning` when attributes were dropped (§9.2),
-sharing the sibling package's name deliberately so the pair reads the same way. And
+**Four warnings, which are not failures.** `ProvenanceWarning` when attributes were dropped
+(§9.2), sharing the sibling package's name deliberately so the pair reads the same way.
 `StageAdvanceWarning` when a cohort clears more than one stage in a day (§5.4), which can happen
-honestly and is the caller's business rather than an error.
+honestly and is the caller's business rather than an error. `UncheckedTimeAxisWarning` when a plain
+array is accumulated, because that path cannot check what the labelled one checks and the two
+should not appear to promise the same thing. And `CohortCountWarning` when a set holds more cohorts
+than the work justifies.
+
+This document said "two" until 2026-09-07, having gained the last two without being updated.
 
 **What a message says.** It reports what was observed and does not name a cause — that a cohort
 advanced three stages between two dates, not that the ladder is too fine; that an attribute was

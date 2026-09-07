@@ -4,10 +4,14 @@
 biological number: no base temperature, no threshold ladder and no species
 parameter set ships here.
 
-The public surface is still being built. Only the error types are exported so
-far; the daily calculation lives in the private ``_kernels`` module until the
-labelled layer that validates its inputs exists, because a door that computes a
-plausible answer while skipping the unit checks is worse than no door.
+Eight entry points are exported, and every one of them routes on what it was
+given: a plain array takes the arithmetic alone, a labelled one has its units and
+its time axis checked first and gets constructed metadata back. There is no
+unchecked variant beside them, because a door that computes a plausible answer
+while skipping the unit checks is worse than no door.
+
+Everything else is private. That is what keeps the promise cheap to hold while
+the library is on 0.x.
 """
 
 from ._api import (
