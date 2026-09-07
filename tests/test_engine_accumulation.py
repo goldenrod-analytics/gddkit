@@ -180,3 +180,48 @@ def test_rechunking_along_time_does_not_change_the_answer_beyond_the_tolerance()
     whole = to_numpy(accumulate(dask_array.from_array(daily, chunks=365), start=_biofix.FIRST_DAY))
     split = to_numpy(accumulate(dask_array.from_array(daily, chunks=32), start=_biofix.FIRST_DAY))
     np.testing.assert_allclose(split, whole, rtol=0, atol=ACCUMULATED_TOLERANCE)
+
+
+# --------------------------------------- an unlabelled input cannot be checked
+
+
+def test_a_plain_array_warns_that_its_time_axis_was_not_checked() -> None:
+    """A plain array carries no dates, so a skipped day cannot be detected.
+
+    `array([2.0, 3.0, 5.0])` could be three consecutive days or days 1, 2 and 47,
+    and nothing about the values distinguishes them -- a skipped week simply
+    accumulates as though the days were consecutive. The labelled path refuses
+    such an input; this path cannot, so it says so.
+    """
+    with pytest.warns(_errors.UncheckedTimeAxisWarning) as recorded:
+        accumulate(DAILY, start=_biofix.FIRST_DAY)
+    message = str(recorded[0].message).lower()
+    assert "consecutive" in message and "dail" in message
+
+
+def test_a_labelled_input_does_not_warn_because_it_can_be_checked() -> None:
+    """The warning marks the absence of a check, so it must not fire where the
+    check is possible -- otherwise it says nothing about which path was taken."""
+    import warnings as _warnings
+
+    with _warnings.catch_warnings():
+        _warnings.simplefilter("error", _errors.UncheckedTimeAxisWarning)
+        accumulate(INPUT_FORMS["labeled"](DAILY), start=_biofix.FIRST_DAY)
+
+
+def test_a_chunked_array_with_no_labels_warns_like_any_other_plain_input() -> None:
+    """Chunking is about how the values are stored, not about whether dates
+    exist. A bare dask array has none either."""
+    with pytest.warns(_errors.UncheckedTimeAxisWarning):
+        accumulate(INPUT_FORMS["chunked"](DAILY), start=_biofix.FIRST_DAY)
+
+
+def test_the_warning_says_what_the_caller_now_has_to_guarantee() -> None:
+    """Reports what was observed -- no dates to check -- and what the caller is
+    taking on, rather than telling them they have done something wrong. Passing
+    plain arrays is legitimate; it just moves the guarantee."""
+    with pytest.warns(_errors.UncheckedTimeAxisWarning) as recorded:
+        accumulate(DAILY, start=_biofix.FIRST_DAY)
+    message = str(recorded[0].message)
+    for blame in ("should not", "must not", "error", "wrong"):
+        assert blame not in message.lower(), f"the message blames the caller: {blame!r}"

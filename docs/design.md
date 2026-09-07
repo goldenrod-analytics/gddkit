@@ -609,10 +609,26 @@ input that fails it is refused.
 **Check the time axis; propagate the values.** The two halves have very different costs and only
 one needs paying.
 
-*The time axis* is checked always: consecutive daily dates, in order, none duplicated, none
-skipped. It reads a few hundred dates and never the grid, so a chunked input stays unevaluated.
-This is the only gap that needs finding in advance, because nothing is missing from the values to
-give it away — a skipped week simply accumulates as though the days were consecutive.
+*The time axis* is checked wherever there is one: consecutive daily dates, in order, none
+duplicated, none skipped. It reads a few hundred dates and never the grid, so a chunked input stays
+unevaluated. This is the only gap that needs finding in advance, because nothing is missing from
+the values to give it away — a skipped week simply accumulates as though the days were consecutive.
+
+**"Wherever there is one" is a correction, made 2026-09-07. This said "checked always", and that
+cannot be true.** A plain array carries no dates. Given `array([2.0, 3.0, 5.0])` there is no way to
+tell three consecutive days from days 1, 2 and 47, so on the unlabelled path there is nothing to
+check and no amount of care makes one possible.
+
+So the protection is asymmetric and permanently so: **a labelled input is checked and a plain one
+cannot be.** That is not a gap to be closed later, it is a property of what the two inputs carry.
+What it means for a caller is that passing plain arrays trades the check away, and they take on
+guaranteeing the input is consecutive daily days themselves.
+
+**Because it cannot be checked, it is warned about instead** (`UncheckedTimeAxisWarning`, raised
+where accumulation begins). A warning is the weakest of the three responses this library uses and
+it is the strongest available here: refusing plain arrays would contradict the requirement that
+one computation serves every supported input type, and saying nothing would leave the difference
+between the two paths invisible at exactly the point where it changes a number.
 
 *The values* are not checked. Finding a cell present on some days and absent on others would mean
 reading every value, which evaluates a chunked input and gives up the property §4.1 protects. It

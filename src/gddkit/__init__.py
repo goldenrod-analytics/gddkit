@@ -28,6 +28,7 @@ from ._errors import (
     StageAdvanceWarning,
     TimeAxisError,
     Unanswerable,
+    UncheckedTimeAxisWarning,
     UnitsError,
     UnknownMethod,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "PrecedingStage",
     "StageEvent",
     "StageParams",
+    "UncheckedTimeAxisWarning",
     "BiofixNotSupplied",
     "BiofixUnresolved",
     "CallError",

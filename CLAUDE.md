@@ -375,9 +375,24 @@ Trunk-based: feature branches and `main`.
 
 - Commit or push only when asked. If on `main`, branch first.
 - Read the boundary on repository settings above before touching anything on the remote.
-- **Pull requests are squash merged**, by convention rather than by setting — all three merge
-  methods are enabled. Each pull request becomes one commit on `main` whose message is its title
-  and body, so write descriptions accordingly; they are the permanent record.
+- **Pull requests are squash merged by default**, by convention rather than by setting — all three
+  merge methods are enabled. Each pull request becomes one commit on `main` whose message is its
+  title and body, so write descriptions accordingly; they are the permanent record.
+
+- **Rebase merge instead when the commits carry distinct decisions worth keeping.** Added
+  2026-09-07. Squashing is right for a branch that is one piece of work arrived at in steps, where
+  the steps are scaffolding. It is wrong for a branch where each commit records a different
+  decision and the reasoning behind it, because that reasoning is exactly what the next person
+  needs and squashing collapses it into whatever the description found room for.
+
+  Judge it by asking whether a reader six months out would want the commits separately. If the
+  answer is yes, rebase merge: the history stays linear, and nothing is lost.
+
+  **There is a second reason, and it is the one that bites.** The stacked-branch problem below
+  exists *because* of squashing — a squash replaces a branch's commits with one new commit, so a
+  branch stacked on it still carries the originals and conflicts on every one of them. Rebase
+  merging the lower branch makes that disappear entirely, because the commits that land on `main`
+  are the same commits the upper branch already has.
 
 ### Repository settings, for reference
 

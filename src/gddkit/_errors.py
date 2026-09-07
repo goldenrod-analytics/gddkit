@@ -32,6 +32,7 @@ __all__ = [
     "ProvenanceWarning",
     "StageAdvanceWarning",
     "TimeAxisError",
+    "UncheckedTimeAxisWarning",
     "Unanswerable",
     "UnitsError",
     "UnknownMethod",
@@ -127,6 +128,17 @@ class CohortCountWarning(UserWarning):
     Not an error: the one good reason to ask for fifty is checking that eight was
     enough. But the work is boundaries x cohorts x days, and the ladder is a step
     function, so a finer discretisation converges rather than improving.
+    """
+
+
+class UncheckedTimeAxisWarning(UserWarning):
+    """The input carries no dates, so its time axis could not be checked.
+
+    A labelled input is refused when its dates are not consecutive daily ones. A
+    plain array has no dates at all, so the same input cannot be distinguished
+    from a correct one -- a skipped week simply accumulates as though the days
+    were consecutive. Not a fault in the call: passing plain arrays is
+    legitimate, and this marks where the guarantee moves to the caller.
     """
 
 
