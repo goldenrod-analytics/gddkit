@@ -28,6 +28,8 @@ first kind.
 | `prism_salinas_2019_2020.csv` | input data | 150 days of real 4 km PRISM weather for nine cells at Salinas, California, the grid DDRP runs on |
 | `prism_eab_sites_2019_2020.csv` | input data | real 4 km PRISM weather for seven emerald ash borer validation sites, the cells their published coordinates name |
 | `prism_eab_cells_2019_2020.csv` | input data | which real 4 km cell each site code and offset in the file above refers to |
+| `prism_eab_sites_all.csv` | input data | real 4 km PRISM weather for every usable emerald ash borer row, thirty-four site-years over eight years, pinned cell only |
+| `prism_eab_cells_all.csv` | input data | which real 4 km cell each site code in the file above refers to |
 | `prism_salinas_spring_2019_2020.csv` | input data | real 4 km PRISM weather for the nine Salinas cells, January to April of two years |
 | `method_definitions_read.md` | source reading | the formulas and cutoff definitions read from primary and secondary sources, with what each one closes and what it leaves open |
 
