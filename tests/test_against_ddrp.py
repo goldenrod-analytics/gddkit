@@ -750,3 +750,231 @@ def test_the_fixture_is_read_from_disk_rather_than_written_here() -> None:
     data = Path(__file__).parent / "data"
     with (data / "ddrp_cohort_tables.csv").open(newline="", encoding="utf-8") as handle:
         assert len(list(csv.DictReader(handle))) == 35
+
+
+# ===========================================================================
+# 6. A published predicted DATE, on the grid DDRP runs on.
+# ===========================================================================
+#
+# Everything above this line checks parameters, cohorts, or an accumulated
+# total. This is the first thing here that runs seven cohorts through the ladder
+# to an interior event and compares the day against one DDRP published.
+#
+# **The cell is fixed by the fixture, not chosen by the answer.** The centre
+# cell is the 4 km cell containing Salinas town centre, picked before anything
+# was run and recorded as offset (0, 0). The eight neighbours are computed only
+# to report how wide the ambiguity is; no test may select among them, because
+# picking the cell that agrees is the same fault as picking the base temperature
+# that agrees.
+#
+# **Which across-cohort reduction is decided by two years, not by one.** DDRP
+# writes both a weighted mean and a minimum, and the 2020 paper never says which
+# its table reports. One year would let either be argued for. Two years separate
+# them: the weighted mean lands +1 and +3 days, the minimum -16 and -14.
+
+SPRING_FIXTURE = "prism_salinas_spring_2019_2020.csv"
+
+#: DDRP's `adultEventDD`: egg laying is 22 degree days into the adult stage, so
+#: a cohort needing `m` to finish overwintering lays at `m + 128 + 22`.
+EGG_LAYING_BEYOND_OVERWINTERING = 128.0 + 22.0
+
+#: 2020 paper, S2 Table, the two Salinas rows. Model output, not observation.
+PUBLISHED_EGG_LAYING = {
+    2019: np.datetime64("2019-03-23"),
+    2020: np.datetime64("2020-03-15"),
+}
+
+
+def _spring_cell(offset_y: int, offset_x: int, year: int):
+    rows = [
+        row
+        for row in read_csv(SPRING_FIXTURE)
+        if int(row["offset_y"]) == offset_y
+        and int(row["offset_x"]) == offset_x
+        and row["date"].startswith(str(year))
+    ]
+    rows.sort(key=lambda row: row["date"])
+    dates = np.array([np.datetime64(row["date"]) for row in rows])
+    tmin = np.array([float(row["tmin"]) for row in rows])
+    tmax = np.array([float(row["tmax"]) for row in rows])
+    return dates, tmin, tmax
+
+
+def _laying_days(offset_y: int, offset_x: int, year: int) -> list[np.datetime64]:
+    """The day each cohort first reaches its own egg-laying target."""
+    dates, tmin, tmax = _spring_cell(offset_y, offset_x, year)
+    total = np.cumsum(np.asarray(gddkit.daily_gdd(tmin, tmax, accumulation=accumulation())))
+    days = []
+    for row in _cohort_rows("LBAM"):
+        target = row["ow_stage_dd"] + EGG_LAYING_BEYOND_OVERWINTERING
+        assert total[-1] >= target, (
+            f"cohort needing {row['ow_stage_dd']} does not lay before the fixture ends"
+        )
+        days.append(dates[int(np.argmax(total >= target))])
+    return days
+
+
+def _weighted_average(days: list[np.datetime64], year: int) -> np.datetime64:
+    """DDRP's `weighted.mean(PEM_r, relpopsize)`, on this library's crossing days."""
+    weights = np.array([row["relpopsize"] for row in _cohort_rows("LBAM")], dtype=float)
+    origin = np.datetime64(f"{year}-01-01")
+    offsets = np.array([(day - origin) / np.timedelta64(1, "D") for day in days], dtype=float)
+    mean = float((offsets * weights).sum() / weights.sum())
+    return origin + np.timedelta64(int(round(mean)), "D")
+
+
+def _days_from_published(value: np.datetime64, year: int) -> int:
+    return int((value - PUBLISHED_EGG_LAYING[year]) / np.timedelta64(1, "D"))
+
+
+def _neighbourhood_spread(year: int) -> int:
+    """How many days the answer moves across the nine candidate cells.
+
+    Measured, not chosen. The paper identifies its cell only as a marker on a
+    map, so this is the width of what the comparison cannot resolve.
+    """
+    averages = [
+        _weighted_average(_laying_days(dy, dx, year), year)
+        for dy in (1, 0, -1)
+        for dx in (-1, 0, 1)
+    ]
+    offsets = [int((value - min(averages)) / np.timedelta64(1, "D")) for value in averages]
+    return max(offsets)
+
+
+@pytest.mark.parametrize("year", [2019, 2020])
+def test_the_weighted_average_reproduces_the_published_egg_laying_date(year: int) -> None:
+    """On the town-centre cell, which the fixture names and this test does not choose.
+
+    The bound is the spread across the nine candidate cells -- the width of the
+    ambiguity the paper leaves -- rather than a number picked to pass. It is a
+    weak bound, and the sharp claim is the one below it.
+    """
+    got = _weighted_average(_laying_days(0, 0, year), year)
+    difference = abs(_days_from_published(got, year))
+    spread = _neighbourhood_spread(year)
+    assert difference <= spread, (
+        f"{year}: the weighted average is {got}, {difference} days from DDRP's published "
+        f"{PUBLISHED_EGG_LAYING[year]}, which is outside the {spread}-day spread across the "
+        f"nine cells the paper could have used"
+    )
+
+
+@pytest.mark.parametrize("year", [2019, 2020])
+def test_the_weighted_average_beats_the_earliest_cohort_by_over_a_week(year: int) -> None:
+    """**The claim that decides the reduction, and it involves no cell choice.**
+
+    DDRP saves both reductions and the 2020 paper does not say which its table
+    reports. If the answer were the earliest cohort, this library would look a
+    fortnight wrong; it is the weighted mean, and the margin is large enough
+    that no tolerance is being tuned. Asserted in both years, because one year
+    would be a coincidence and two are a pattern.
+    """
+    days = _laying_days(0, 0, year)
+    average = abs(_days_from_published(_weighted_average(days, year), year))
+    earliest = abs(_days_from_published(min(days), year))
+    assert earliest - average > 7, (
+        f"{year}: weighted average is {average} days out and the earliest cohort is "
+        f"{earliest}; the gap between them is what identifies which reduction DDRP "
+        f"published, and it has narrowed to {earliest - average} days"
+    )
+
+
+@pytest.mark.parametrize("year", [2019, 2020])
+def test_the_cohorts_lay_in_the_order_their_requirements_imply(year: int) -> None:
+    """A cohort needing more heat cannot lay earlier. Cheap, and it would catch a
+    cohort axis that returned rows in the wrong order -- which is the bug this
+    branch's sibling fixed in `crossings`."""
+    days = _laying_days(0, 0, year)
+    assert days == sorted(days)
+    assert len(set(days)) > 1, "the cohorts must not all lay on the same day"
+
+
+def test_the_two_years_do_not_disagree_about_which_reduction_is_published() -> None:
+    """Stated once, across both years, because a reduction identified from a
+    single year is a number that happened to match."""
+    for year in (2019, 2020):
+        days = _laying_days(0, 0, year)
+        assert abs(_days_from_published(_weighted_average(days, year), year)) < abs(
+            _days_from_published(min(days), year)
+        )
+
+
+def test_the_two_salinas_fixtures_agree_wherever_they_overlap() -> None:
+    """The spring windows and the winter window share 675 (date, cell) pairs.
+
+    **This is what makes the date comparison above trustworthy**, and it was
+    added because a mutation survived without it: warming the spring fixture by
+    a whole degree still passed, since the tolerance there is the spread across
+    the nine cells and a uniform shift moves the answer and the spread together.
+    A bound derived from the data under test cannot detect a change to all of it.
+    This can, because the winter fixture was extracted separately, from a
+    differently-cropped download, months of dates apart.
+
+    It also caught a real defect. The two files disagreed by up to 2.277 degC
+    because they used opposite signs for ``offset_y`` -- the winter fixture
+    counts rows southward, as a raster does, and the spring one was written
+    counting northward. The centre cell and every x offset agreed, so nothing
+    else here would have noticed, and a later reader comparing neighbours across
+    the two files would have got a silently wrong cell.
+    """
+
+    def indexed(name: str) -> dict[tuple[str, int, int], tuple[float, float]]:
+        return {
+            (row["date"], int(row["offset_y"]), int(row["offset_x"])): (
+                float(row["tmin"]),
+                float(row["tmax"]),
+            )
+            for row in read_csv(name)
+        }
+
+    winter = indexed("prism_salinas_2019_2020.csv")
+
+    # Through `_spring_cell`, the same reader the date comparison uses, so that a
+    # fault in the reading is caught here and not only a fault in the file.
+    spring: dict[tuple[str, int, int], tuple[float, float]] = {}
+    for offset_y in (-1, 0, 1):
+        for offset_x in (-1, 0, 1):
+            for year in (2019, 2020):
+                dates, tmin, tmax = _spring_cell(offset_y, offset_x, year)
+                for day, low, high in zip(dates, tmin, tmax, strict=True):
+                    spring[(str(day), offset_y, offset_x)] = (float(low), float(high))
+
+    shared = set(winter) & set(spring)
+    assert len(shared) == 675, (
+        "the two fixtures should share the 2020 days from 1 January to 15 March "
+        "across all nine cells; if this count moves, one of them was re-extracted "
+        "and the agreement below is no longer checking what it thinks"
+    )
+    for key in shared:
+        assert winter[key] == pytest.approx(spring[key], abs=1e-6), (
+            f"the two fixtures disagree at {key}: {winter[key]} against {spring[key]}"
+        )
+
+
+def test_this_comparison_cannot_tell_weighted_from_unweighted_cohorts() -> None:
+    """Recorded as a limitation rather than left for somebody to discover.
+
+    A mutation that replaced the published population shares with equal weights
+    survived every test above. It is not a gap in the assertions: light brown
+    apple moth's distribution is close to symmetric about its middle cohort, so
+    the weighted and unweighted means land within a day of each other and no
+    comparison against a date printed to the day can separate them.
+
+    The weights are checked, properly and elsewhere, against DDRP's own
+    published population shares -- five species, both distribution shapes. This
+    test exists so that the next person to read the date comparison knows it is
+    not where weighting is established, and does not add a tolerance here in the
+    belief that it is.
+    """
+    days = _laying_days(0, 0, 2020)
+    weights = np.array([row["relpopsize"] for row in _cohort_rows("LBAM")], dtype=float)
+    origin = np.datetime64("2020-01-01")
+    offsets = np.array([(day - origin) / np.timedelta64(1, "D") for day in days], dtype=float)
+
+    weighted = float((offsets * weights).sum() / weights.sum())
+    unweighted = float(offsets.mean())
+    assert abs(weighted - unweighted) < 1.5, (
+        "if these ever separate by more than a day, the date comparison becomes able "
+        "to discriminate weighting and this note is out of date"
+    )
