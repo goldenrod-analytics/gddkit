@@ -647,3 +647,179 @@ def test_the_centre_cell_is_the_one_the_published_coordinates_name() -> None:
             f"{_identify(row)}: the fixture's centre cell is at longitude "
             f"{centre[0]['lon']}, more than half a cell from the published {row['Lon']}"
         )
+
+
+# ===========================================================================
+# 6. Every usable published prediction, across eight years.
+# ===========================================================================
+#
+# Section 5 checks ten rows from two adjacent years at seven sites. This checks
+# all forty-seven, across eight years, four event kinds and about twenty sites.
+#
+# **It is here because the smaller sample misled once.** On those ten rows every
+# difference was +0 or +1, which read as a fixed sub-day offset. Over forty-seven
+# the mode is zero, one row is early and one is two days late -- so it is
+# rounding either side of a day boundary rather than a constant, and three of the
+# original ten happened to come from the single year with the highest median.
+#
+# The fixture holds **only the cell each row's coordinates name**. Cell
+# sensitivity is measured in section 5, on nine cells across four states; adding
+# neighbours for twenty-seven more sites would repeat that claim rather than
+# strengthen it, and would put the file over the repository's size guard.
+
+ALL_FIXTURE = "prism_eab_sites_all.csv"
+ALL_CELLS = "prism_eab_cells_all.csv"
+
+#: Degree days past a cohort's own overwintering requirement, by DDRP's PEM code.
+#: The two beyond section 5's three appear only in the wider sample.
+BEYOND_ALL = {
+    "l0": 0.0,  # first pupation -- the end of the overwintering stage
+    "p0": PUPA,  # adult emergence -- the end of the pupal stage
+    "a0": PUPA + EVENT_EGG_LAYING,  # egg laying, inside the adult stage
+    "e1": PUPA + ADULT + EGG,  # egg hatch -- the end of the egg stage
+    "l1": PUPA + ADULT + EGG + LARVA,  # J-larval development -- end of the larval stage
+}
+
+
+def _all_cells() -> dict[str, str]:
+    """Site name to the short code the weather fixture uses."""
+    return {entry["site_id"]: entry["site"] for entry in read_csv(ALL_CELLS)}
+
+
+def _all_series() -> dict[str, list[dict]]:
+    series: dict[str, list[dict]] = {}
+    for row in read_csv(ALL_FIXTURE):
+        series.setdefault(row["site"], []).append(row)
+    for entries in series.values():
+        entries.sort(key=lambda row: row["date"])
+    return series
+
+
+def _predicted_day(row: dict, how: str | None = None) -> int:
+    """The day of year this library gives for one published row.
+
+    `how` overrides the reduction, which the discrimination test needs and
+    nothing else should use.
+    """
+    entries = _all_series()[_all_cells()[_site_id(row)]]
+    dates = np.array([np.datetime64(entry["date"]) for entry in entries])
+    total = np.cumsum(
+        np.asarray(
+            gddkit.daily_gdd(
+                np.array([float(entry["tmin"]) for entry in entries]),
+                np.array([float(entry["tmax"]) for entry in entries]),
+                accumulation=accumulation(),
+            )
+        )
+    )
+    origin = np.datetime64(f"{row['Year']}-01-01")
+    beyond = BEYOND_ALL[row["PEM"]]
+    offsets = []
+    for cohort in cohort_rows():
+        target = float(cohort["ow_stage_dd"]) + beyond
+        assert total[-1] >= target, (
+            f"{_identify(row)}: the fixture ends before a cohort reaches {target:g} degree days"
+        )
+        offsets.append(
+            float((dates[int(np.argmax(total >= target))] - origin) / np.timedelta64(1, "D"))
+        )
+    return _reduce(np.array(offsets), how or row["reduction_stated_by_authors"])
+
+
+def _difference(row: dict) -> int:
+    return _predicted_day(row) - int(row["DOYpred"])
+
+
+def test_the_wider_fixture_covers_every_usable_row() -> None:
+    known = _all_cells()
+    assert len(usable_rows()) == 47
+    for row in usable_rows():
+        assert _site_id(row) in known, f"no weather for {_identify(row)}"
+
+
+@pytest.mark.parametrize("row", usable_rows(), ids=_identify)
+def test_every_published_prediction_reproduces_within_two_days(row: dict) -> None:
+    """Two days because that is the widest the forty-seven show, and one row
+    shows it. Not a tolerance widened until it passed: forty-six are within one
+    and twenty-eight are exact."""
+    difference = _difference(row)
+    assert abs(difference) <= 2, (
+        f"{_identify(row)}: DDRP predicts day {row['DOYpred']}, this library gives "
+        f"{_predicted_day(row)}"
+    )
+
+
+def test_the_differences_are_centred_on_zero_rather_than_offset() -> None:
+    """**The claim the ten-row sample could not make, and got wrong.**
+
+    There every difference was +0 or +1, which reads as a fixed convention. Over
+    forty-seven the median is zero, one row is a day early and one two days late
+    -- rounding either side of a day boundary, which is what a crossing recorded
+    on a whole day looks like when it happens partway through one.
+    """
+    differences = [_difference(row) for row in usable_rows()]
+    assert statistics.median(differences) == 0
+    assert min(differences) < 0, "a fixed positive offset would have no early row"
+    assert sum(1 for d in differences if abs(d) <= 1) >= 45
+
+
+def test_no_event_kind_is_systematically_worse_than_the_others() -> None:
+    """Four kinds: three stage boundaries at different depths in the ladder, and
+    one inside a stage. A ladder wrong at one depth would show here as one event
+    drifting while the others hold."""
+    by_event: dict[str, list[int]] = {}
+    for row in usable_rows():
+        by_event.setdefault(row["Event"], []).append(_difference(row))
+    assert len(by_event) == 4
+    for event, differences in by_event.items():
+        assert abs(statistics.median(differences)) <= 1, (
+            f"{event}: median difference {statistics.median(differences)}"
+        )
+
+
+@pytest.mark.parametrize("row", usable_rows(), ids=_identify)
+def test_the_stated_reduction_still_beats_the_other_across_every_year(row: dict) -> None:
+    published = int(row["DOYpred"])
+    stated = row["reduction_stated_by_authors"]
+    other = "weighted_average" if stated == "earliest" else "earliest"
+    ours = abs(_predicted_day(row) - published)
+    theirs = abs(_predicted_day(row, how=other) - published)
+    assert theirs - ours > 5, (
+        f"{_identify(row)}: the stated reduction is {ours} days out and the other {theirs}"
+    )
+
+
+def test_the_two_emerald_ash_borer_fixtures_agree_where_they_overlap() -> None:
+    """Seven site-years appear in both, extracted separately from differently
+    fetched archives -- the nine-cell one cropped to each site, the wide one
+    sampled out of a continental archive. The same cell must give the same
+    numbers, and a mismatch would mean one extraction picked the wrong cell.
+
+    This is the check that caught an inverted `offset_y` between the two Salinas
+    fixtures, where every other test passed.
+    """
+    centre_codes = {
+        entry["site"]: entry["site_id"]
+        for entry in read_csv(CELL_FIXTURE)
+        if int(entry["offset_y"]) == 0 and int(entry["offset_x"]) == 0
+    }
+    narrow = {
+        (centre_codes[row["site"]], row["date"]): (row["tmin"], row["tmax"])
+        for row in read_csv(SITE_FIXTURE)
+        # The nine-cell fixture carries every offset; only the centre is the cell
+        # the wide fixture holds, and forgetting this filter silently compared a
+        # neighbour against it.
+        if int(row["offset_y"]) == 0 and int(row["offset_x"]) == 0
+    }
+    codes = _all_cells()
+    wide = {
+        (site_id, row["date"]): (row["tmin"], row["tmax"])
+        for site_id, code in codes.items()
+        for row in _all_series().get(code, [])
+    }
+    shared = set(narrow) & set(wide)
+    assert len(shared) > 1000, f"only {len(shared)} overlapping site-days; expected thousands"
+    for key in shared:
+        assert narrow[key] == wide[key], (
+            f"the two fixtures disagree at {key}: {narrow[key]} against {wide[key]}"
+        )
