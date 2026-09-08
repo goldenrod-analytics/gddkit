@@ -119,6 +119,42 @@ rows do not: the sentence covers *first* adult emergence and *peak adult activit
 nothing about a peak of emergence. **Those eight should be excluded rather than guessed at**, and
 the column exists so a test can do that by reading the fixture rather than by hard-coding a list.
 
+## What is actually usable: forty-seven rows, not eighty-eight
+
+Two more filters emerged from writing the tests rather than from reading the table, which is the
+argument for writing them first.
+
+**Two validation rows are outside PRISM's reach.** The set includes one location in European Russia
+— Moscow, observed in 2013 and 2014. PRISM covers the United States and stops at the border, so
+those two cannot be reproduced from weather this repository can obtain. Not a disagreement: an
+absence of grid. Worth stating explicitly because "Moscow" also names a town in Idaho, and the
+`Country` column, the Moscow Oblast state code and a **positive** longitude of 37.167 all say which
+one this is.
+
+**Eight rows carry no coordinates at all** — every one a Michigan site from 2003 or 2004. That
+removes precisely the advantage this species was chosen for. A row without a coordinate inherits
+the same cell ambiguity as the Salinas comparison, where nine candidate cells spanned fifteen times
+the disagreement being measured, so such a row cannot carry a conclusion about whether the cell
+explains a difference.
+
+The filters compose:
+
+| | rows |
+| --- | --- |
+| published | 88 |
+| less calibration, which the model was fitted to | −28 → 60 |
+| less beyond PRISM's coverage | −2 → 58 |
+| less no stated across-cohort reduction | −8 → 50 |
+| less no coordinate | −3 → **47** |
+
+The last row removes three rather than eight because five of the coordinate-less rows are already
+gone as "peak adult emergence", which is the event whose reduction the authors never state.
+
+**Ten of the forty-seven fall in 2019 and 2020**, which is what the weather currently being fetched
+covers. Small, and deliberately so: enough to find a gross error in the ladder or the events without
+four hours of downloading, and every one pinned to a real cell so a disagreement cannot be waved
+away as cell choice.
+
 ## What is not established here
 
 - **No comparison has been run.** These are inputs and a reading.
