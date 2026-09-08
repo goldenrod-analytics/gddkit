@@ -15,8 +15,11 @@ mistake a plan sorted by row count would make.
 
 from __future__ import annotations
 
+import collections
 import csv
+import statistics
 
+import numpy as np
 import pytest
 
 xarray = pytest.importorskip("xarray")
@@ -412,3 +415,235 @@ def test_the_fixture_is_read_from_disk_rather_than_written_here() -> None:
         encoding="utf-8"
     ) as handle:
         assert len(list(csv.DictReader(handle))) == 88
+
+
+# ===========================================================================
+# 5. Published predicted dates, on pinned cells.
+# ===========================================================================
+#
+# Everything above runs on the parameter file and the published table. This runs
+# seven cohorts through the ladder at seven real sites and compares the day
+# against the day DDRP published.
+#
+# **This is the comparison the Salinas work could not make cleanly.** There the
+# paper marked its cell on a map, so nine remained candidates and they spanned
+# fifteen times the disagreement being measured. Here every row carries
+# coordinates to three decimals, so the cell is pinned and the neighbourhood
+# spread is a day or two rather than a fortnight.
+
+SITE_FIXTURE = "prism_eab_sites_2019_2020.csv"
+CELL_FIXTURE = "prism_eab_cells_2019_2020.csv"
+
+
+def _cell_table() -> list[dict]:
+    """Which real 4 km cell each short site code and offset refers to.
+
+    Split out because the coordinates are a property of the site and the
+    offset, not of the day, and repeating them on eleven thousand rows put
+    the weather fixture over the repository's large-file guard.
+    """
+    return list(read_csv(CELL_FIXTURE))
+
+
+def _site_code(row: dict) -> str:
+    """The short code the weather fixture uses for this row's site-year."""
+    wanted = f"{row['State']}_{row['City'].replace(' ', '_')}_{row['Year']}"
+    for entry in _cell_table():
+        if entry["site_id"] == wanted:
+            return entry["site"]
+    raise AssertionError(f"no weather for {wanted}")
+
+
+#: Degree days beyond a cohort's own overwintering requirement, by DDRP's own
+#: PEM code. Read off `EAB.params`; the arithmetic is asserted further up.
+BEYOND_OVERWINTERING = {
+    "l0": 0.0,  # first pupation -- the end of the overwintering stage
+    "p0": PUPA,  # adult emergence -- the end of the pupal stage
+    "a0": PUPA + EVENT_EGG_LAYING,  # egg laying, inside the adult stage
+}
+
+
+def reachable_rows() -> list[dict]:
+    """The usable rows whose weather is in the fixture."""
+    return [row for row in usable_rows() if row["Year"] in {"2019", "2020"}]
+
+
+def _site_id(row: dict) -> str:
+    return f"{row['State']}_{row['City'].replace(' ', '_')}_{row['Year']}"
+
+
+def _site_weather(site: str, offset_y: int, offset_x: int):
+    picked = [
+        row
+        for row in read_csv(SITE_FIXTURE)
+        if row["site"] == site
+        and int(row["offset_y"]) == offset_y
+        and int(row["offset_x"]) == offset_x
+    ]
+    picked.sort(key=lambda row: row["date"])
+    dates = np.array([np.datetime64(row["date"]) for row in picked])
+    tmin = np.array([float(row["tmin"]) for row in picked])
+    tmax = np.array([float(row["tmax"]) for row in picked])
+    return dates, tmin, tmax
+
+
+def _cohort_offsets(row: dict, offset_y: int = 0, offset_x: int = 0) -> np.ndarray:
+    """Days from 1 January on which each cohort reaches this row's event."""
+    dates, tmin, tmax = _site_weather(_site_code(row), offset_y, offset_x)
+    total = np.cumsum(np.asarray(gddkit.daily_gdd(tmin, tmax, accumulation=accumulation())))
+    origin = np.datetime64(f"{row['Year']}-01-01")
+    beyond = BEYOND_OVERWINTERING[row["PEM"]]
+    days = []
+    for cohort in cohort_rows():
+        target = float(cohort["ow_stage_dd"]) + beyond
+        assert total[-1] >= target, (
+            f"{_site_id(row)}: the fixture ends before a cohort reaches {target:g} degree days"
+        )
+        days.append(
+            float((dates[int(np.argmax(total >= target))] - origin) / np.timedelta64(1, "D"))
+        )
+    return np.array(days)
+
+
+def _reduce(offsets: np.ndarray, how: str) -> int:
+    """DDRP's two across-cohort reductions, as a day of year.
+
+    `earliest` is `min(PEM_r)` and `weighted_average` is
+    `weighted.mean(PEM_r, relpopsize)`. Day of year counts from one.
+    """
+    if how == "earliest":
+        return int(round(float(offsets.min()))) + 1
+    weights = np.array([row["relpopsize"] for row in cohort_rows()], dtype=float)
+    return int(round(float((offsets * weights).sum() / weights.sum()))) + 1
+
+
+def _predicted(row: dict, offset_y: int = 0, offset_x: int = 0) -> int:
+    return _reduce(_cohort_offsets(row, offset_y, offset_x), row["reduction_stated_by_authors"])
+
+
+def _identify(row: dict) -> str:
+    return f"{row['City']} {row['Year']} {row['Event']}"
+
+
+def test_the_fixture_covers_every_reachable_row() -> None:
+    sites = {row["site"] for row in read_csv(SITE_FIXTURE)}
+    assert len(reachable_rows()) == 10
+    for row in reachable_rows():
+        assert _site_code(row) in sites, f"no weather for {_identify(row)}"
+
+
+@pytest.mark.parametrize("row", reachable_rows(), ids=_identify)
+def test_each_published_prediction_reproduces_within_a_day(row: dict) -> None:
+    """**The strongest claim in this repository.**
+
+    Seven cohorts, a ladder, an interior event for three of the rows, the
+    reduction the authors stated, and the 4 km cell their coordinates name. The
+    bound is one day because that is what the data shows, on all ten rows -- not
+    a tolerance widened until it passed. A crossing is recorded on a day
+    boundary, so a sub-day difference in when the total is tested is worth
+    exactly this much and no more.
+    """
+    published = int(row["DOYpred"])
+    ours = _predicted(row)
+    assert abs(ours - published) <= 1, (
+        f"{_identify(row)}: DDRP predicts day {published}, this library gives {ours}"
+    )
+
+
+@pytest.mark.parametrize("row", reachable_rows(), ids=_identify)
+def test_the_reduction_the_authors_stated_beats_the_other_one(row: dict) -> None:
+    """The claim that shows the agreement is not luck.
+
+    DDRP saves both a weighted mean and a minimum. Using the wrong one is 6 to
+    24 days out on these rows, so a comparison that happened to agree under
+    either would tell us nothing -- and this one does not.
+    """
+    published = int(row["DOYpred"])
+    offsets = _cohort_offsets(row)
+    stated = row["reduction_stated_by_authors"]
+    other = "weighted_average" if stated == "earliest" else "earliest"
+    ours = abs(_reduce(offsets, stated) - published)
+    theirs = abs(_reduce(offsets, other) - published)
+    assert theirs - ours > 5, (
+        f"{_identify(row)}: the stated reduction is {ours} days out and the other is "
+        f"{theirs}; the gap between them is what makes the agreement meaningful"
+    )
+
+
+def test_both_stated_reductions_are_exercised() -> None:
+    """Seven rows use the earliest cohort and three the weighted mean. A fixture
+    that lost one kind would still pass every test above while checking half of
+    what it claims."""
+    used = collections.Counter(row["reduction_stated_by_authors"] for row in reachable_rows())
+    assert used["earliest"] == 7
+    assert used["weighted_average"] == 3
+
+
+def test_all_three_event_kinds_are_exercised() -> None:
+    """A stage boundary at the end of overwintering, a boundary two stages
+    later, and an event *inside* the adult stage. The last is the one that
+    exercises `event_crossings` arithmetic rather than `crossings`."""
+    assert {row["PEM"] for row in reachable_rows()} == {"l0", "p0", "a0"}
+
+
+def test_pinned_coordinates_make_the_cell_almost_irrelevant() -> None:
+    """The contrast with Salinas, asserted rather than described.
+
+    There the answer moved 7 to 10 days across the nine candidate cells, because
+    the paper named no coordinate. Here it moves a day or two, because it does --
+    which is why these rows can say something about the library that the Salinas
+    rows cannot.
+    """
+    spreads = []
+    for row in reachable_rows():
+        got = [_predicted(row, dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+        spreads.append(max(got) - min(got))
+    assert max(spreads) <= 7
+    assert statistics.median(spreads) <= 2, (
+        f"the median spread across nine cells is {statistics.median(spreads)} days; if this "
+        f"grows, the cell is doing more of the work than the coordinates should allow"
+    )
+
+
+def test_the_two_lansing_rows_are_the_same_cell_and_agree() -> None:
+    """The published table lists Lansing twice, 0.003 degrees apart, which is
+    well inside one 4 km cell. DDRP gives both the same day; so must we. It is a
+    free consistency check on both sides, and it would catch a fixture that
+    silently mapped the two to different cells."""
+    for event in ("first adult emerg.", "peak adult activity"):
+        pair = [
+            row for row in reachable_rows() if row["City"] == "Lansing" and row["Event"] == event
+        ]
+        assert len(pair) == 2, f"expected two Lansing rows for {event}"
+        assert pair[0]["DOYpred"] == pair[1]["DOYpred"], "DDRP gives them the same day"
+        assert _predicted(pair[0]) == _predicted(pair[1])
+
+
+def test_the_centre_cell_is_the_one_the_published_coordinates_name() -> None:
+    """Asserted directly, because the comparison cannot check it indirectly.
+
+    A mutation that ran the whole comparison on a neighbouring cell survives
+    every test above -- and that is the finding rather than a gap: with the cell
+    pinned to a coordinate, the neighbours agree to within a day, which is
+    exactly why these rows are worth more than the Salinas ones. It does mean
+    nothing above would notice a fixture built at the wrong place, so this looks
+    at the coordinates themselves.
+    """
+    half = 1.0 / 48.0  # half a 4 km cell
+    for row in reachable_rows():
+        centre = [
+            entry
+            for entry in _cell_table()
+            if entry["site"] == _site_code(row)
+            and int(entry["offset_y"]) == 0
+            and int(entry["offset_x"]) == 0
+        ]
+        assert centre, f"no centre cell for {_identify(row)}"
+        assert abs(float(centre[0]["lat"]) - float(row["Lat"])) <= half, (
+            f"{_identify(row)}: the fixture's centre cell is at latitude "
+            f"{centre[0]['lat']}, more than half a cell from the published {row['Lat']}"
+        )
+        assert abs(float(centre[0]["lon"]) - float(row["Lon"])) <= half, (
+            f"{_identify(row)}: the fixture's centre cell is at longitude "
+            f"{centre[0]['lon']}, more than half a cell from the published {row['Lon']}"
+        )

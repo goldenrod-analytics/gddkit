@@ -26,6 +26,9 @@ first kind.
 | `ddrp_cohort_tables.csv` | cited external | DDRP's own published per-cohort tables — emergence times and population weights, five species, both distribution shapes |
 | `ddrp_lbam_params.csv` | cited external | DDRP's published parameter set for light brown apple moth, for the translation check |
 | `prism_salinas_2019_2020.csv` | input data | 150 days of real 4 km PRISM weather for nine cells at Salinas, California, the grid DDRP runs on |
+| `prism_eab_sites_2019_2020.csv` | input data | real 4 km PRISM weather for seven emerald ash borer validation sites, the cells their published coordinates name |
+| `prism_eab_cells_2019_2020.csv` | input data | which real 4 km cell each site code and offset in the file above refers to |
+| `prism_salinas_spring_2019_2020.csv` | input data | real 4 km PRISM weather for the nine Salinas cells, January to April of two years |
 | `method_definitions_read.md` | source reading | the formulas and cutoff definitions read from primary and secondary sources, with what each one closes and what it leaves open |
 
 `method_definitions_read.md` holds no expected values. It records what was read, verbatim, so that
