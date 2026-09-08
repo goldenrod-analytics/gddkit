@@ -1,0 +1,22 @@
+field,value,units,where_it_appears
+lower_developmental_threshold,12.2,degC,EAB.params eggLDT/larvaeLDT/pupaeLDT/adultLDT
+upper_developmental_threshold,36,degC,EAB.params eggUDT/larvaeUDT/pupaeUDT/adultUDT
+calctype,triangle,,EAB.params calctype
+overwintering_stage,OL,,EAB.params owstage
+stage_order,OL;P;A;E;L,,EAB.params stgorder
+obligate_diapause,1,generations,EAB.params obligate_diapause
+OWlarvae_requirement,100,degC day,EAB.params OWlarvaeDD (used only when ncohort = 1)
+pupa_requirement,135,degC day,EAB.params pupDD
+adult_requirement,145,degC day,EAB.params adultDD
+egg_requirement,172,degC day,EAB.params eggDD
+larva_requirement,700,degC day,EAB.params larvaeDD
+event_pupal_development_fraction_of_OWlarvae,1,1,EAB.params OWEventP
+event_adult_emergence_into_pupa,135,degC day,EAB.params pupaeEventDD
+event_egg_laying_into_adult,72,degC day,EAB.params adultEventDD
+event_egg_hatch_into_egg,172,degC day,EAB.params eggEventDD
+event_J_larval_development_into_larva,700,degC day,EAB.params larvaeEventDD
+distro_shape,lognormal,,EAB.params distro_shape
+distro_mean,200,degC day,EAB.params distro_mean
+distro_var,15000,degC day squared,EAB.params distro_var
+xdist1,60,degC day,EAB.params xdist1
+xdist2,350,degC day,EAB.params xdist2

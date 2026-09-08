@@ -1,0 +1,89 @@
+Set,Country,State,City,Lat,Lon,Stage,Event,PEM,Year,Date,DOYobs,DOYpred,Diff,Ref,reduction_stated_by_authors
+cal,United States,MI,Midland,43.624,-84.247,Adult,first adult emerg.,p0,2011,6/17/2011,168,165,-3,1,earliest
+cal,United States,MI,Midland,43.624,-84.247,Adult,first adult emerg.,p0,2012,5/31/2012,152,149,-3,1,earliest
+cal,United States,OH,Cincinnati,39.133,-84.358,Adult,first adult emerg.,p0,2011,5/20/2011,140,143,3,1,earliest
+cal,United States,OH,Cincinnati,39.133,-84.358,Adult,first adult emerg.,p0,2012,4/25/2012,116,125,9,1,earliest
+cal,United States,OH,Columbus,40.011,-83.036,Adult,first adult emerg.,p0,2012,5/10/2012,131,130,-1,1,earliest
+cal,United States,OH,Delaware,40.354,-83.064,Adult,first adult emerg.,p0,2011,6/2/2011,153,152,-1,1,earliest
+cal,United States,OH,Delaware,40.354,-83.064,Adult,first adult emerg.,p0,2012,5/25/2012,146,140,-6,1,earliest
+cal,United States,OH,Toledo,41.657,-83.552,Adult,first adult emerg.,p0,2011,5/30/2011,150,154,4,1,earliest
+cal,United States,OH,Toledo,41.657,-83.552,Adult,first adult emerg.,p0,2012,5/12/2012,133,142,9,1,earliest
+cal,United States,OH,Wooster,40.779,-81.937,Adult,first adult emerg.,p0,2011,6/1/2011,152,152,0,1,earliest
+cal,United States,OH,Wooster,40.779,-81.937,Adult,first adult emerg.,p0,2012,5/18/2012,139,141,2,1,earliest
+cal,United States,MI,Midland,43.624,-84.247,Adult,peak adult emerg.,p0,2011,6/18/2011,168,177,9,1,not_stated
+cal,United States,MI,Midland,43.624,-84.247,Adult,peak adult emerg.,p0,2012,6/16/2012,167,163,-4,1,not_stated
+cal,United States,OH,Cincinnati,39.133,-84.358,Adult,peak adult emerg.,p0,2011,6/7/2011,157,152,-5,1,not_stated
+cal,United States,OH,Cincinnati,39.133,-84.358,Adult,peak adult emerg.,p0,2012,5/24/2012,144,137,-7,1,not_stated
+cal,United States,OH,Columbus,40.011,-83.036,Adult,peak adult emerg.,p0,2012,5/18/2012,138,144,6,1,not_stated
+cal,United States,OH,Delaware,40.354,-83.064,Adult,peak adult emerg.,p0,2011,6/9/2011,159,161,2,1,not_stated
+cal,United States,OH,Delaware,40.354,-83.064,Adult,peak adult emerg.,p0,2012,6/11/2012,162,150,-12,1,not_stated
+cal,United States,OH,Toledo,41.657,-83.552,Adult,peak adult emerg.,p0,2011,6/14/2011,164,162,-2,1,not_stated
+cal,United States,OH,Toledo,41.657,-83.552,Adult,peak adult emerg.,p0,2012,6/2/2012,153,153,0,1,not_stated
+cal,United States,OH,Wooster,40.779,-81.937,Adult,peak adult emerg.,p0,2011,6/12/2011,162,162,0,1,not_stated
+cal,United States,OH,Wooster,40.779,-81.937,Adult,peak adult emerg.,p0,2012,5/28/2012,148,152,4,1,not_stated
+cal,United States,NC,Garner,35.644,-78.58,Larva,first J-larval devel.,l1,2019,8/23/2019,235,200,-35,2,not_stated
+cal,United States,NC,Garner,35.644,-78.58,Larva,first J-larval devel.,l1,2020,10/13/2020,287,207,-80,2,not_stated
+cal,United States,NC,Garner,35.644,-78.58,Larva,first J-larval devel.,l1,2021,8/2/2021,214,209,-5,2,not_stated
+cal,United States,TN,Oak Ridge,35.932,-84.31,Larva,first J-larval devel.,l1,2017,7/28/2017,209,207,-2,3,not_stated
+cal,United States,TN,Powell,36.058,-84.056,Larva,first J-larval devel.,l1,2016,9/20/2016,264,212,-52,3,not_stated
+cal,United States,TN,Powell,36.058,-84.056,Larva,first J-larval devel.,l1,2017,8/22/2016,235,214,-21,3,not_stated
+val,United States,NC,Garner,35.644,-78.58,Pupa,first pupation,l0,2020,3/3/2020,63,68,5,2,earliest
+val,United States,NC,Garner,35.644,-78.58,Pupa,first pupation,l0,2021,4/2/2021,92,87,-5,2,earliest
+val,United States,NC,Granville,36.153,-78.768,Pupa,first pupation,l0,2017,2/28/2017,59,85,26,4,earliest
+val,Russia,MOS,Moscow,55.983,37.167,Adult,first adult emerg.,p0,2013,6/8/2013,159,163,4,5,earliest
+val,Russia,MOS,Moscow,55.983,37.167,Adult,first adult emerg.,p0,2014,6/2/2014,153,158,5,5,earliest
+val,United States,DE,Newark,39.668,-75.742,Adult,first adult emerg.,p0,2020,5/25/2020,162,156,-6,6,earliest
+val,United States,GA,Suwanee,34.027,-84.049,Adult,first adult emerg.,p0,2022,4/17/2022,107,115,8,7,earliest
+val,United States,LA,Andreas,32.663,-93.369,Adult,first adult emerg.,p0,2016,4/4/2016,95,91,-4,8,earliest
+val,United States,MI,Ann Arbor,,,Adult,first adult emerg.,p0,2003,6/9/2003,160,169,9,9,earliest
+val,United States,MI,Ashley,43.234,-84.448,Adult,first adult emerg.,p0,2019,6/23/2019,174,174,0,10,earliest
+val,United States,MI,Eastport,45.114,-85.332,Adult,first adult emerg.,p0,2016,6/23/2016,175,175,0,10,earliest
+val,United States,MI,Ithaca,43.234,-84.448,Adult,first adult emerg.,p0,2016,6/8/2016,160,162,2,10,earliest
+val,United States,MI,Ithaca,43.234,-84.448,Adult,first adult emerg.,p0,2017,6/8/2017,159,162,3,10,earliest
+val,United States,MI,Ithaca,43.234,-84.448,Adult,first adult emerg.,p0,2018,6/5/2018,156,156,0,11,earliest
+val,United States,MI,Lansing,42.697,-84.375,Adult,first adult emerg.,p0,2016,6/20/2016,172,162,-10,10,earliest
+val,United States,MI,Lansing,42.694,-84.382,Adult,first adult emerg.,p0,2016,6/20/2016,172,162,-10,10,earliest
+val,United States,MI,Lansing,42.697,-84.375,Adult,first adult emerg.,p0,2017,6/15/2017,166,161,-5,10,earliest
+val,United States,MI,Lansing,42.694,-84.382,Adult,first adult emerg.,p0,2017,6/2/2017,153,161,8,10,earliest
+val,United States,MI,Lansing,42.697,-84.375,Adult,first adult emerg.,p0,2018,6/21/2018,172,153,-19,10,earliest
+val,United States,MI,Lansing,42.694,-84.382,Adult,first adult emerg.,p0,2018,6/14/2018,165,153,-12,10,earliest
+val,United States,MI,Lansing,42.697,-84.375,Adult,first adult emerg.,p0,2019,7/2/2019,183,171,-12,11,earliest
+val,United States,MI,Lansing,42.694,-84.382,Adult,first adult emerg.,p0,2019,6/25/2019,176,171,-5,11,earliest
+val,United States,MI,Novi,,,Adult,first adult emerg.,p0,2004,5/15/2004,136,159,23,9,earliest
+val,United States,MI,Troy,,,Adult,first adult emerg.,p0,2004,5/28/2004,149,157,8,9,earliest
+val,United States,MI,Troy,42.603,-83.251,Adult,first adult emerg.,p0,2020,5/29/2020,150,161,11,7,earliest
+val,United States,MI,Troy,42.603,-83.251,Adult,first adult emerg.,p0,2021,5/18/2021,138,156,18,7,earliest
+val,United States,MI,Troy,42.603,-83.251,Adult,first adult emerg.,p0,2022,5/31/2022,151,157,6,7,earliest
+val,United States,NC,Garner,35.644,-78.58,Adult,first adult emerg.,p0,2021,4/15/2021,105,118,13,2,earliest
+val,United States,NY,Randolph,42.162,-78.975,Adult,first adult emerg.,p0,2010,6/10/2010,161,157,-4,12,earliest
+val,United States,NY,Rockland,41.98,-74.706,Adult,first adult emerg.,p0,2021,6/28/2021,179,183,4,7,earliest
+val,United States,NY,Syracuse,43.065,-76.044,Adult,first adult emerg.,p0,2016,6/14/2016,159,162,3,13,earliest
+val,United States,NY,Syracuse,43.065,-76.044,Adult,first adult emerg.,p0,2017,6/14/2017,159,164,5,13,earliest
+val,United States,WI,Milwaukee,42.986,-88.184,Adult,first adult emerg.,p0,2019,6/21/2019,172,177,5,7,earliest
+val,United States,DE,Newark,39.668,-75.742,Adult,peak adult emerg.,p0,2020,6/4/2020,171,165,-6,6,not_stated
+val,United States,LA,Andreas,32.663,-93.369,Adult,peak adult emerg.,p0,2016,4/29/2016,120,106,-14,8,not_stated
+val,United States,MI,Ann Arbor,,,Adult,peak adult emerg.,p0,2003,6/16/2003,167,180,13,9,not_stated
+val,United States,MI,Detroit,,,Adult,peak adult emerg.,p0,2003,6/25/2003,176,179,3,14,not_stated
+val,United States,MI,Detroit,,,Adult,peak adult emerg.,p0,2004,6/11/2004,163,166,3,14,not_stated
+val,United States,MI,Novi,,,Adult,peak adult emerg.,p0,2004,6/5/2004,157,171,14,9,not_stated
+val,United States,MI,Troy,,,Adult,peak adult emerg.,p0,2004,6/26/2004,178,168,-10,9,not_stated
+val,United States,MI,Whitmore,42.381,-83.763,Adult,peak adult emerg.,p0,2005,6/24/2005,175,171,-4,15,not_stated
+val,United States,DC,DC,38.906,-76.973,Adult,peak adult activity,a0,2017,6/9/2017,160,148,-12,16,weighted_average
+val,United States,MI,Eastport,45.114,-85.332,Adult,peak adult activity,a0,2016,7/7/2016,189,196,7,10,weighted_average
+val,United States,MI,Ithaca,43.234,-84.448,Adult,peak adult activity,a0,2016,7/5/2016,187,182,-5,10,weighted_average
+val,United States,MI,Ithaca,43.234,-84.448,Adult,peak adult activity,a0,2017,6/15/2017,166,180,14,10,weighted_average
+val,United States,MI,Ithaca,43.234,-84.448,Adult,peak adult activity,a0,2018,6/21/2018,172,176,4,10,weighted_average
+val,United States,MI,Ithaca,43.234,-84.448,Adult,peak adult activity,a0,2019,7/16/2019,197,189,-8,11,weighted_average
+val,United States,MI,Lansing,42.808,-84.359,Adult,peak adult activity,a0,2006,7/10/2006,191,181,-10,17,weighted_average
+val,United States,MI,Lansing,42.808,-84.359,Adult,peak adult activity,a0,2007,6/15/2007,166,173,7,17,weighted_average
+val,United States,MI,Lansing,42.697,-84.375,Adult,peak adult activity,a0,2016,7/4/2016,186,180,-6,10,weighted_average
+val,United States,MI,Lansing,42.694,-84.382,Adult,peak adult activity,a0,2016,6/20/2016,172,180,8,10,weighted_average
+val,United States,MI,Lansing,42.697,-84.375,Adult,peak adult activity,a0,2017,7/5/2017,186,177,-9,10,weighted_average
+val,United States,MI,Lansing,42.694,-84.382,Adult,peak adult activity,a0,2017,6/22/2017,173,177,4,10,weighted_average
+val,United States,MI,Lansing,42.694,-84.382,Adult,peak adult activity,a0,2018,7/5/2018,186,174,-12,10,weighted_average
+val,United States,MI,Lansing,42.697,-84.375,Adult,peak adult activity,a0,2018,6/21/2018,172,174,2,10,weighted_average
+val,United States,MI,Lansing,42.694,-84.382,Adult,peak adult activity,a0,2019,7/9/2019,190,187,-3,11,weighted_average
+val,United States,MI,Lansing,42.697,-84.375,Adult,peak adult activity,a0,2019,7/2/2019,183,187,4,11,weighted_average
+val,United States,TN,Oak Ridge,35.932,-84.31,Larva,first egg hatch,e1,2017,6/22/2017,173,150,-23,3,earliest
+val,United States,TN,Powell,36.058,-84.056,Larva,first egg hatch,e1,2016,6/1/2016,153,162,9,3,earliest
+val,United States,TN,Powell,36.058,-84.056,Larva,first egg hatch,e1,2017,6/13/2017,164,155,-9,3,earliest
