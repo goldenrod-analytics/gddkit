@@ -313,7 +313,7 @@ paper (Barker, Coop, Duan & Petrice, 2023, *Frontiers in Insect Science* 3: 1239
 rows of site, coordinates, year, observed day of year and predicted day of year; the spotted
 lanternfly paper (Barker, Beyer & Coop, 2025, *Insects* 16(8): 790) carries two similar tables; and
 the 2020 paper's S2 Table gives predicted first spring egg laying at the same Salinas cell, 23
-March 2019 and 15 March 2020. Each of those is a whole model run — cohorts, ladder and events —
+March 2019 and 15 March 2020 -- both confirmed below as model output rather than observation. Each of those is a whole model run — cohorts, ladder and events —
 and reproducing one needs the weather back to 1 January of the year, and a decision about which of
 DDRP's across-cohort outputs the authors extracted.
 
@@ -369,11 +369,67 @@ confirmation, unless the paper or the figure names the output it came from.
 generation, because this ladder does not cycle; and the multi-stage advance, which DDRP cannot do
 at all.
 
-**One contradiction between DDRP's sources is now settled by measurement.** The 2020 paper's text
-prints a lower threshold of 7.1 °C where `LBAM.params` says 7.2, and 45 °F is 7.222 °C — so 7.1
-looked like a rounding of the Fahrenheit value. Accumulating the Salinas window on each says so:
-7.2 lands 4 degree days from the published total and 7.1 lands 9 the other side of it. The
-parameter file is what ran.
+**One contradiction between DDRP's sources is settled by their own appendix, not by our output.**
+The 2020 paper's text prints a lower threshold of 7.1 °C where `LBAM.params` says 7.2.
+
+An earlier version of this note settled it by measurement -- accumulating the Salinas window on
+each and keeping whichever landed closer to the published total. **That was circular**, and it is
+the same fault this note warns about elsewhere: an input chosen by looking at the answer cannot
+then be evidence for the answer.
+
+It does not need to be. The paper's own S1 Appendix says what happened, in words: to stay
+consistent with USPEST.ORG they "rounded the lower developmental temperature threshold presented by
+Geier and Briese (1980) from 44.6°F to 45°F", applied an empirical conversion factor of 97.1% to
+the stage durations, and arrived at "229, 734, 231, and 128 degree-days Fahrenheit ... equal to
+127, 408, 128, and 71 DDC". Those four Celsius values are exactly the ones in `LBAM.params`.
+
+So 7.2 is right on the paper's own arithmetic -- 45 °F is 7.222 °C -- and the 7.1 in the main text
+is a slip in converting it back. The accumulation agreeing is then a consequence rather than the
+reason.
+
+## What the supplementary tables actually say
+
+Read on 2026-09-07, from the PLOS supplementary files rather than from the article page.
+
+**S3 Table is where 823 comes from, and it is a DDRP output.** Its caption: "DDRP predictions of
+the number of degree-days Celsius (DDC) that accumulated between peaks in last fall flight and
+first spring flight of *Epiphyas postvittana* in California." The last row reads
+`2019-2020 | data set 3 | Salinas | 10/18 | 3/15 | 823`. So the comparison in this directory is
+like for like: their accumulation over a stated window at a stated place, against ours.
+
+**The Salinas row is a single cell, and the region rows are not.** The same caption says "For
+monitoring data set 2, predictions for each region are averages of four DDRP grid cells". Salinas
+is data set 3, and unlike the region rows it carries no minimum or maximum columns. So the
+four-cell averaging does not apply to it, and comparing one cell against it is the right shape --
+which is worth stating because the cell ambiguity is the largest term in that comparison and it
+would have been easy to assume the published figure was already an average.
+
+**S2 Table is a real prediction target, and there are two of them.** Its caption: "Comparison of
+DDRP predictions for the dates of first spring egg laying ("Predicted") to the month (data set 1)
+or dates (data sets 2 and 3) of peak spring adult flight ... ("Observed")". The Salinas rows:
+
+| year | observed peak spring flight | DDRP predicted first spring egg laying |
+| --- | --- | --- |
+| 2019 | 3/28 | **3/23** |
+| 2020 | 3/13 | **3/15** |
+
+The Predicted column is model output and is the thing to reproduce. Note that the observed
+quantity is adult *flight* and the predicted one is *egg laying* -- different events, compared as a
+proxy, which is the authors' choice and not something to carry into a test.
+
+**Which cohort reduction S2 Table used is not stated.** The paper says only that "the earliest and
+average day of year that an event occurs across cohorts is calculated" -- both are produced, and
+neither the caption nor the text says which one the table reports. The 2023 emerald ash borer paper
+does state a convention for its own tables (first events by the earliest cohort, peak events by a
+weighted average), **but that is those authors' choice for that paper and must not be assumed
+here.** Two published years is what makes this decidable without fitting: a reduction that matches
+both 3/23 and 3/15 is a pattern, where one that matches a single year is a coincidence waiting to
+be believed.
+
+**One inconsistency inside the paper, recorded so nobody re-derives it.** S3 Table gives the
+2019-2020 spring flight peak as 3/15; S2 Table gives the 2020 observed peak spring flight as 3/13.
+The same event, two dates. The accumulation checked here uses their stated 3/15 window, so it is
+unaffected, but a reader comparing the two tables will meet this.
 
 ## Two things a reader should not conclude
 
