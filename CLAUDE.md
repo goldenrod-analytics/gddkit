@@ -2,6 +2,14 @@
 
 Guidance for Claude Code sessions working in this repository.
 
+The working agreements and writing style shared by every Goldenrod repository come first. Both are
+copies from `goldenrod-analytics/house-style`; change them there, not here.
+
+@working_agreements.md
+@writing_style.md
+
+---
+
 ## What This Project Is
 
 `gddkit` is a Python library for growing degree days and insect or plant phenology. It turns daily
@@ -14,15 +22,28 @@ climate data. The two never import each other; they are coupled only by a writte
 shape and metadata of the arrays that pass between them. **This library must never fetch data**, and
 `prism-climate` must never compute degree days.
 
-**Status: under design; no code yet.** `docs/requirements.md` says *what* the library must do and
-is the document to read first; `docs/design.md` says *how*. `docs/future-work.md` holds
-what was deliberately deferred, and why. Design questions not settled in those go to the human
-rather than getting settled in code. When a document and the code disagree, that disagreement is a
-bug worth fixing — don't let it stand.
+**Status: implemented and tested; the public interface is not frozen.** `docs/requirements.md`
+says *what* the library must do and is the document to read first; `docs/design.md` says *how*.
+`docs/future-work.md` holds what was deliberately deferred, and why. Design questions not settled in
+those go to the human rather than getting settled in code.
+
+Repository status and release timing are `docs/context/shared/packaging-handoff.md` §8's to state
+(`docs/shared-documents.md` says where that file lives); do not restate them here.
 
 **The first release carries per-day calculation and season accumulation together**
 (`docs/requirements.md` §10.1). They are not split across two releases, so a change that finishes
 one half and not the other does not become shippable on its own.
+
+### The documents, and what each owns
+
+A decision updates the document that owns it, in the same change that makes the decision.
+
+| Document | Owns | Update when |
+| --- | --- | --- |
+| `docs/requirements.md` | what the library must do and why | a capability, a constraint, or the data contract changes |
+| `docs/design.md` | how the code is organized and works | module layout, function signatures, or internals change |
+| `CLAUDE.md` | how code gets written here | a boundary or a convention changes |
+| `README.md` | orientation for a newcomer | scope, status, or how to install and use it changes |
 
 ---
 
@@ -56,73 +77,11 @@ shipped parameter set wearing a disguise. Documentation examples use deliberatel
 
 ---
 
-## Working Agreements
-
-### Discuss the test list before writing tests
-
-**This is the primary review gate.** Before writing test code for any feature or fix:
-
-1. Present the list of test cases in prose — what will be covered, what is deliberately not
-   covered, and which edge cases matter.
-2. Wait for the human to approve or redirect.
-3. Then write the tests, then the implementation.
-
-Tests are the executable specification. If the suite targets the right functionality, the
-implementation follows. The human does not need to review every line of implementation, but must
-always have a real conversation about what the tests are aiming at — that conversation is where
-disagreements about intent surface, and redirecting a list is far cheaper than redirecting a file.
-
-A test list is not a formality. It should be specific enough to disagree with. "Handles bad input"
-is useless. "Degree days computed in Fahrenheit equal 1.8 times the same day computed in Celsius,
-for equivalent thresholds" is reviewable.
-
-This gate applies to every task, including small ones. Skipping it because a change "obviously only
-needs one test" is exactly the case where an unexamined assumption slips through.
-
-### Follow TDD
-
-Tests first, then implementation. The approved test list *is* the plan for the red phase. Do not
-write implementation code before its failing test exists.
-
-### Do not claim something works without running it
-
-Run the tests. Show the output. "Should work" and "the change is complete" are not verification. If
-a step was skipped or a test fails, say so plainly.
-
-### Keep the documents current as decisions are made
-
-Four documents, four jobs. A decision updates the one that owns it, in the same change that makes
-the decision — not afterwards.
-
-| Document | Owns | Update when |
-| --- | --- | --- |
-| `docs/requirements.md` | what the library must do and why | a capability, a constraint, or the data contract changes |
-| `docs/design.md` | how the code is organized and works | module layout, function signatures, or internals change |
-| `CLAUDE.md` | how code gets written here | a boundary or a convention changes |
-| `README.md` | orientation for a newcomer | scope, status, or how to install and use it changes |
-
-A decision that lives only in a review thread is lost, and the document that contradicts it becomes
-actively misleading — worse than no document at all. When a decision reverses an earlier one, say so
-and say why. A reversal without its reasoning reads as an inconsistency to the next person.
-
-### Write for the reader
-
-All prose — documentation, reviews, pull request descriptions, commit messages, **and
-answers given in conversation** — follows `writing_style.md`: plain language, no long
-noun strings, active voice, and concrete examples rather than narrative alone when
-explaining a calculation, an output, or a choice between designs.
-
-Conversation is included deliberately. It is the largest volume of prose here and the
-only kind nobody reviews before it is read, and it is where decisions actually get
-made — so an answer that is hard to follow produces a decision made on a misreading
-rather than merely costing a re-read.
-
----
-
 ## Hard Boundaries
 
-These exist because violating one silently dissolves a decision that was made deliberately. If one
-seems wrong, raise it — do not route around it.
+These add to the shared boundaries in `working_agreements.md`, and some of them sharpen a shared rule
+for this library. They exist because violating one silently dissolves a decision that was made
+deliberately. If one seems wrong, raise it — do not route around it.
 
 ### One engine, never two code paths
 
@@ -236,64 +195,34 @@ domain, and refusing those would refuse every real grid.
 - **No runtime dependency beyond `numpy` and `xarray`.** If a third seems necessary, stop and raise
   it rather than adding it.
 
-### Do not invent a formula from memory
+### Commit checks, and secrets
 
-Where a method's definition is uncertain — the exact relationship between the Baskerville-Emin
-method and the single sine method, or which of the horizontal, vertical, and intermediate cutoffs
-does what — stop and check a primary source, or surface the question. Do not implement a
-plausible-looking version from recollection or from a blog post. Getting two cutoff definitions
-backwards is an easy error and a consequential one.
+These add to "Never commit secrets or client information" in `working_agreements.md`.
 
-### Do not manufacture reference values
+- **This repository has no check for client names or personal information of its own.** That
+  protection lives on the maintainers' machines: a machine-wide git hook (`machine_commit_check.md`
+  in `house-style`) checks every commit, message included, in every repository, then runs the
+  repository's own checks. Its list of names stays on the machine, so it never has to be in a clone.
+  An outside contributor has nothing to set up and nothing that blocks them.
 
-Expected values in tests come from outside this repository: a published table, a documented
-calculator with its settings and access date recorded, or a worked example in a paper. **Never
-generate an expected value by running the implementation.** That produces a test with full coverage
-and zero validation. Record where each reference value came from in a file beside it. That
-provenance note is itself a deliverable, because it is what makes "our implementation matches the
-published reference" checkable by a reviewer.
-
-Related: **do not loosen a tolerance to make a property test pass.** A widened tolerance has usually
-destroyed the test's ability to detect the bug it just found. If an invariant fails, either the
-implementation is wrong or the invariant is wrong. Surface it rather than tuning until green.
-
-### Never commit secrets or client information
-
-- No credentials, tokens, or keys anywhere in the repository, including configuration or environment
-  files checked into git. Releasing to PyPI uses Trusted Publishing over OIDC, so a long-lived token
-  should not exist in the first place. Secret scanning runs as a pre-commit hook, not as a
-  discipline.
-- No client or customer names, no client-supplied data, and no outputs derived from either. Client
-  names live in `scripts/forbidden-terms.local`, which is git-ignored — the list of names must not
-  itself enter git, which is the whole point. Copy it from the `.example` once per clone, and run
-  `pre-commit install` in the same sitting, because neither happens on its own and this clone went
-  without both. **The guard refuses to run when that file is missing** rather than checking the
-  generic half and reporting a pass it has not earned. A copy listing no terms is a different
-  answer and is accepted: absent means nobody considered it, empty means somebody did.
-
-  **The right list differs between the two repositories.** Naming the pest is fine here and this
-  file says so below, so the pest must not be in this clone's list — a guard that fires on correct
-  work gets ignored before the one time it matters.
-- **Write every commit as one a stranger will read.** This history is published eventually and
-  there is no cleanup pass before that, so nothing here depends on what the repository's visibility
-  happens to be today — the rule is the same either way, and it applies from the first commit.
-  Repository status and release timing are `docs/context/shared/packaging-handoff.md` §8's to
-  state; do not restate them here.
-
-Naming a pest and a region is fine. Alfalfa weevil in New Mexico is published science, and that
-biology drives the design. Naming the institution, the engagement, or the people paying for the work
-is not.
-
-### Do not change repository settings or push without being asked
-
-**Never change a repository's visibility, add or remove collaborators, or push to a remote the human
-has not asked you to push to.** Ask first, every time — including when a document in this repository
-says the repository is or will be public. A document states an intention; only the setting states
-the fact. Check the fact with `gh repo view` rather than inferring it, and let the human decide when
-it changes.
-
-This rule exists because it was broken. This repository was created public, on the strength of two
-documents saying it would be, while its sibling was private.
+  **This replaced a per-repository guard on 2026-12-17.** That guard read its names from a
+  git-ignored file in each clone, and making it refuse without that file — which this file used to
+  require — would have blocked every outside contributor once the repository is public, because they
+  cannot have the list. Clones made before then may still hold `scripts/forbidden-terms.local`; it
+  stays git-ignored, and can be deleted.
+- **`.pre-commit-config.yaml` runs the checks every contributor needs**: ruff, gitleaks
+  (credentials), and the whitespace and file-size checks. On a machine with the machine-wide hook,
+  install them with the global setting hidden: `GIT_CONFIG_GLOBAL=/dev/null uv run pre-commit
+  install`. The machine hook works through git's global `core.hooksPath`, and plain `pre-commit
+  install` refuses to run while that is set. Once installed, both run on every commit: the machine's
+  check first, then these.
+- **Nothing checks a pull request title, body, or comment.** Those never pass through git, so
+  `/audit-diff` and care are what cover them.
+- **No long-lived tokens.** Releasing to PyPI will use Trusted Publishing over OIDC. The Zenodo token
+  that archives releases is the one deliberate exception, because Zenodo offers no equivalent. It
+  lives in GitHub's encrypted settings, never in a file (`packaging-handoff.md` §8).
+- **Naming a pest and a region is fine**, as `working_agreements.md` says. Alfalfa weevil in New
+  Mexico is published science, and that biology drives the design.
 
 ---
 
@@ -338,13 +267,8 @@ documents saying it would be, while its sibling was private.
   It *is* the right tool for a genuine reduction along the time dimension. If a daily method appears
   to need it, that means the kernel is not elementwise — surface that rather than reaching for the
   wrapper.
-- **Provenance travels with the data.** Output carries how it was produced — method, thresholds,
-  cutoff, package version — and passes through whatever provenance attributes the input already
-  carried. That is what makes "why don't these numbers match last year's run" answerable by reading
-  a file.
-- **Do not suppress numerical warnings.** A `RuntimeWarning` from `arcsin` or from a division marks
-  a degenerate case that occurs in real gridded data — a day with no diurnal range, or a rounding
-  error pushing an argument just outside a valid domain. Fix it at the source; do not silence it.
+- **Provenance here means** method, thresholds, cutoff and package version, attached to every
+  output and passed through from the input (the shared rule is in `working_agreements.md`).
 
 ---
 
@@ -371,39 +295,8 @@ reliably free its name.
 
 ## Git
 
-Trunk-based: feature branches and `main`.
-
-- Commit or push only when asked. If on `main`, branch first.
-- Read the boundary on repository settings above before touching anything on the remote.
-- **Pull requests are squash merged by default**, by convention rather than by setting — all three
-  merge methods are enabled. Each pull request becomes one commit on `main` whose message is its
-  title and body, so write descriptions accordingly; they are the permanent record.
-
-- **Rebase merge instead when the commits carry distinct decisions worth keeping.** Added
-  2026-09-07. Squashing is right for a branch that is one piece of work arrived at in steps, where
-  the steps are scaffolding. It is wrong for a branch where each commit records a different
-  decision and the reasoning behind it, because that reasoning is exactly what the next person
-  needs and squashing collapses it into whatever the description found room for.
-
-  Judge it by asking whether a reader six months out would want the commits separately. If the
-  answer is yes, rebase merge: the history stays linear, and nothing is lost.
-
-  **There is a second reason, and it is the one that bites.** The stacked-branch problem below
-  exists *because* of squashing — a squash replaces a branch's commits with one new commit, so a
-  branch stacked on it still carries the originals and conflicts on every one of them. Rebase
-  merging the lower branch makes that disappear entirely: `git rebase main` on the upper branch
-  replays only the upper branch's own commits, cleanly.
-
-  **The reason is patch-ids, not commit ids, and this file used to say otherwise.** Corrected
-  2026-09-07 after measuring it. It said the commits landing on `main` "are the same commits the
-  upper branch already has". They are not — GitHub's rebase merge rewrites every SHA, even when
-  the base has not moved. What survives is the *patch*: each commit's diff is unchanged, so
-  `git rebase` recognizes it as already upstream and drops it. Squashing is what destroys that,
-  because one combined commit's patch matches none of the originals individually.
-
-  Getting the reason wrong mattered in the direction that costs work rather than correctness: the
-  SHAs visibly differ, so the conclusion looks false and the manual `--onto` replay below gets run
-  when it is not needed. It is harmless there, and it is still required after a squash.
+The shared Git practice, including when to rebase merge and how to merge a stack of pull requests,
+is in `working_agreements.md`. What follows is specific to this repository.
 
 ### Repository settings, for reference
 
@@ -419,29 +312,5 @@ Trunk-based: feature branches and `main`.
   this traffic.
 - **Unresolved review threads block merge.**
 - **Merged branches are deleted.**
-
-### A stacked pull request needs a manual rebase after a squash merge
-
-**After a rebase merge it does not** — `git rebase main` is clean, for the patch-id reason above.
-The rest of this section is about the squash case only.
-
-Deleting merged branches means GitHub retargets a stacked pull request to `main` on its own, so it
-no longer sits pointing at a branch that is going nowhere. **That fixes noticing the problem, not
-the problem.**
-
-The upper branch still carries the lower branch's pre-squash commits, and squashing replaced those
-with a single new commit on `main`. So `git rebase main` still tries to replay content that has
-already landed and still conflicts on every commit of it.
-
-Replay only your own commits instead, naming the old base explicitly:
-
-```bash
-git fetch origin
-git rebase --onto origin/main <old-base-branch> <your-branch>
-git push --force-with-lease origin <your-branch>
-```
-
-Check the resulting diff before merging: it should list only the files your branch actually
-touched. If the lower branch's files are in it, the replay picked up commits that already landed.
-
-This is written down because it happened, merging #7 onto #6.
+- **All three merge methods are enabled.** Squash is the default by convention, and rebase merge is
+  for branches whose commits record separate decisions — as #10 and #11 were, on 2026-12-17.
