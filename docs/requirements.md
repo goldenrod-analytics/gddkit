@@ -1,8 +1,9 @@
 # gddkit — Requirements
 
-**Status:** Draft for review. This is the unified requirements document; it
-supersedes both handoff notes, which are kept out of the repository.
-**Last updated:** 2026-09-02
+**Status:** Approved, and implemented: the library that meets it merged on 2026-12-17 (#10, #11).
+This is the unified requirements document; it supersedes both handoff notes, which are kept out of
+the repository. A change to what the library must do starts here.
+**Last updated:** 2026-12-17
 
 This document says what `gddkit` must do and what it must never do. `CLAUDE.md`
 says how code gets written here. Where they disagree, this document wins for
