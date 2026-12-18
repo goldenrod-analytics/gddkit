@@ -88,5 +88,3 @@ something to patch.
 - `crossings` and `event_crossings` describe their values as days counted from the accumulation
   start rather than as day numbers. The values are unchanged: `0` is the first day. "Day number"
   reads as an ordinal and is off by one from what the value holds.
-
-- Repository scaffolded. Design in progress; nothing implemented.

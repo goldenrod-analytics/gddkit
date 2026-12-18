@@ -31,7 +31,8 @@ docs/context/
 # recorded in tests/data/method_definitions_read.md, which is the part that belongs in git.
 docs/refs/
 
-# Local client-name list for the commit guard — must never be committed (that's the point)
+# The local client-name list of the per-repository guard, retired 2026-12-17 in favour of the
+# machine-wide commit check. Still ignored, because a clone made before then may still hold one.
 scripts/forbidden-terms.local
 
 # OS and editor cruft
