@@ -4,8 +4,9 @@ Growing degree day and phenology calculations for daily temperature data, on gri
 
 **Status: implemented and tested; the public interface is not frozen.** The daily methods, the
 accumulation engine, the stage ladder, cohorts and the labelled layer are all built and checked
-against cited external references. The package stays on 0.x until a real consumer has used it, so
-expect breaking changes in minor releases. Not yet published.
+against cited external references. Version 0.1.0 is released on GitHub and archived on
+[Zenodo](https://zenodo.org) with a DOI; it is not on PyPI yet. The package stays on 0.x until the
+interface has been tested in real use, so expect breaking changes in minor releases.
 
 A step-by-step walkthrough — the three steps, events, cohorts, biofix rules, and what a labelled
 result carries — is in [`docs/getting-started.md`](docs/getting-started.md).
@@ -54,7 +55,7 @@ written contract is their only coupling, and it is reproduced identically in bot
 - **Missing data is `NaN`.** No sentinel, no fill, no interpolation — gap handling is the
   consumer's job.
 - **CRS travels on the coordinates** (`rioxarray` conventions).
-- **Provenance attributes pass through.** Every output array carries enough to reproduce it:
+- **Every array `prism-climate` delivers carries enough to reproduce it:**
 
   | attribute | meaning |
   |---|---|
@@ -66,19 +67,11 @@ written contract is their only coupling, and it is reproduced identically in bot
   | `prism_grid_count` | PRISM update number, 1–8 |
   | `prism_provisional_cutoff` | the stable/provisional cutoff date when fetched (keeps the flag re-evaluable) |
   | `prism_dataset_type` | the `PRISM_DATASET_TYPE` token, verbatim (e.g. `"an91/r2112"` — a compound identifier, not an `AN`/`LT` flag) |
-  | `prism_day_definition` | `"24h ending 1200Z on the labeled date"` |
+  | `day_definition` | `"24h ending 1200Z on the labeled date"` — **the name to read**; it names no source |
+  | `prism_day_definition` | the same value under the older, prefixed name; kept, not deprecated |
   | `fetch_datetime` | UTC time this client retrieved it |
   | `content_sha256` | hash of the `.tif` as downloaded |
   | `prism_climate_version` | this package's version |
-
-  **`gddkit` carries none of these unless the caller names them**, revised 2026-09-03. It reads
-  `units` and the day definition and refuses input missing either; everything else it neither
-  reads nor requires. The library may not read a source's field names, so it cannot tell which of
-  them stay true of a derived array — `prism_element: tmin` carried onto degree days is simply
-  false. So the caller names what to carry, and the library warns listing what it dropped. What
-  keeps a result traceable instead is an identifier the caller supplies and the library stamps
-  verbatim, together with the time span and day count. Per-date provenance is not carried at all.
-  See `docs/requirements.md` §6.
 
 - **Provenance that varies per date is a coordinate; the rest are attributes.**
   `prism_release_date`, `prism_grid_count`, `prism_provisional_cutoff`, `prism_dataset_type`,
@@ -86,36 +79,55 @@ written contract is their only coupling, and it is reproduced identically in bot
   `cube.sel(time=d)["prism_release_date"]`. This holds for **one date as for many** — a
   one-element coordinate is still a coordinate, so a consumer never branches on how many dates it
   asked for. The invariant facts (`units`, `prism_element`, `prism_region`, `prism_resolution`,
-  `prism_day_definition`, `prism_climate_version`) stay attributes. In a **`Dataset` of several
-  variables** the per-date coordinates are **prefixed with the variable name**
-  (`tmin_prism_release_date`, …), since a `Dataset` shares one coordinate namespace.
+  `day_definition`, `prism_day_definition`, `prism_climate_version`) stay attributes. In a
+  **`Dataset` of several variables** the per-date coordinates are **prefixed with the variable
+  name** (`tmin_prism_release_date`, …), since a `Dataset` shares one coordinate namespace.
 - **A version attribute may be absent, never a silent `None`.** If PRISM's metadata service is
   unreachable at fetch time, the grid is still delivered but `prism_release_date` /
-  `prism_grid_count` / `prism_provisional_cutoff` are omitted (with a loud warning). Treat these three
-  as *may be absent*.
+  `prism_grid_count` / `prism_provisional_cutoff` are omitted (with a loud warning). Treat these
+  three as *may be absent*. The same holds for a **cube** whose grids disagree, because the
+  service was reachable for some dates and not others: the field is left off the whole cube
+  rather than described for some dates and not others, again with a loud warning.
+  `release_info()` still reports the stored value for each grid.
 
-- **A generic core, and provenance that travels.** Two of the attributes above are the core a
-  consumer must *read* to interpret the numbers: **`units`**, because a degree-day sum computed
-  on °F is a different number, and **`prism_day_definition`**, because a sum accumulated under a
-  12Z-ending day and one accumulated under local midnight are different numbers with nothing in
-  the array to tell them apart. The time axis is the third, and is structural. These are always
-  present — the decoder raises rather than ship an array without them.
+- **A generic core, which `gddkit` reads.** Two attributes are what a consumer must read to
+  interpret the numbers: **`units`**, because a degree-day sum computed on °F is a different
+  number, and **the day definition**, because a sum accumulated under a 12Z-ending day and one
+  accumulated under local midnight are different numbers with nothing in the array to tell them
+  apart. The time axis is the third, and is structural. `prism-climate` always sets all three,
+  and `gddkit` refuses input missing any of them.
 
-  Everything else is **source-specific provenance**. It travels with the data, and `gddkit`
-  never interprets it — nor carries it, unless you name what to keep with `carry_attrs`. That
-  default was reversed on 2026-09-03 and this sentence went on saying the opposite: this library
-  names no source's fields, so it cannot tell which of them stay true of a derived array. A PRISM
-  `tmin` says `prism_element: tmin`, and carried onto degree days that is simply false. That is what lets the same
-  consumer take a cube from a different source one day: it would carry different provenance and
-  the same core. It also means the *absence* of any `prism_*` provenance field can never make an
-  array unusable — which is the answer to the may-be-absent rule above.
+  The day definition is stamped under **both** names, from one constant, so they cannot disagree.
+  Read `day_definition`: a consumer that takes temperature from more than one source should not
+  have to name PRISM in its own contract to find out where the day ends. `prism_day_definition`
+  is the older name, is kept, and is not deprecated — nothing reading it has to change.
 
-  `prism_day_definition` is in the core by function while carrying a `prism_` prefix by name.
-  The prefix is historical; it is not a signal that the field is pass-through.
+- **Everything else is source-specific provenance, and `gddkit` does not carry it unless asked.**
+  `gddkit` cannot tell which of a source's fields stay true of a derived array: `prism_element:
+  "tmin"` carried onto degree days would simply be false. So its output carries none of them by
+  default, and it warns, listing what it dropped. A caller names the ones to keep with
+  `carry_attrs=[...]`. What keeps a result traceable instead is an identifier the caller passes
+  as `input_id`, which `gddkit` stamps on its output verbatim, together with the time span and
+  the number of days. Because `gddkit` never reads these fields, the absence of any of them can
+  never make an array unusable.
 
 ## Install
 
-Not yet published.
+`gddkit` is not on PyPI yet. Install a release from GitHub:
+
+```
+pip install "gddkit @ git+https://github.com/goldenrod-analytics/gddkit@v0.1.0"
+```
+
+## Citing
+
+If you use `gddkit`, please cite it. GitHub's "Cite this repository" button, in the sidebar, gives
+the citation from [`CITATION.cff`](CITATION.cff); each release is archived on Zenodo with its own
+DOI.
+
+## Funding
+
+This work was supported by USDA NIFA CPPM EIP Award 2024-70006-43539.
 
 ## License
 

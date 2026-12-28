@@ -17,7 +17,11 @@ Every output below was produced by running the code shown.
 
 ## Install
 
-Not yet published.
+`gddkit` is not on PyPI yet. Install a release from GitHub:
+
+```
+pip install "gddkit @ git+https://github.com/goldenrod-analytics/gddkit@v0.1.0"
+```
 
 ## The mental model
 
@@ -443,7 +447,8 @@ Real temperatures arrive carrying more than the two attributes `gddkit` reads.
 Say yours came from PRISM:
 
 ```python
-source = {"units": "degC", "day_definition": "local midnight",
+source = {"units": "degC",
+          "day_definition": "24h ending 1200Z on the labeled date",
           "prism_element": "tmin", "prism_region": "us"}
 from_prism = xr.DataArray([4., 6., 9., 12., 15., 18., 17., 14.],
                           dims=("time",), coords={"time": days}, attrs=source)
