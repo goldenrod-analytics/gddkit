@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: gddkit
+version: 0.1.0
+abstract: >-
+  Growing degree day and phenology calculations for daily temperature data, on grids or at
+  points. It turns daily minimum and maximum temperatures into degree days, accumulates them
+  across a season, and advances a modelled population through its life stages, on NumPy
+  arrays and xarray objects alike.
+authors:
+  - given-names: Joanna
+    family-names: Bloese
+    affiliation: New Mexico State University
+    orcid: "https://orcid.org/0000-0002-0104-5687"
+  - given-names: Mark
+    family-names: Marsalis
+    affiliation: New Mexico State University
+    orcid: "https://orcid.org/0000-0001-8007-5464"
+  - given-names: Melanie
+    family-names: Kammerer
+    affiliation: Goldenrod Analytics
+    orcid: "https://orcid.org/0000-0002-0678-9087"
+  - given-names: Tim
+    family-names: Farkas
+    affiliation: Goldenrod Analytics
+    orcid: "https://orcid.org/0000-0002-5342-0194"
+license: Apache-2.0
+repository-code: "https://github.com/goldenrod-analytics/gddkit"
+keywords:
+  - growing-degree-days
+  - degree-days
+  - phenology
+  - agriculture
+  - entomology
+  - climate
+  - xarray
