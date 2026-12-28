@@ -63,7 +63,7 @@ packages = ["src/gddkit"]
 # are the likely casualty of an implicit include, and they are what make the "matches the
 # published reference" claim checkable by a reviewer.
 [tool.hatch.build.targets.sdist]
-include = ["src/", "tests/", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["src/", "tests/", "README.md", "LICENSE", "CHANGELOG.md", "docs/getting-started.md"]
 
 # Dev-only tooling. `uv sync` installs this group; it is not a runtime dependency.
 [dependency-groups]
