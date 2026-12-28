@@ -5,9 +5,9 @@ title: gddkit
 version: 0.1.0
 abstract: >-
   gddkit is a Python library for calculating growing degree days and converting degree days into
-  species life stages. It turns daily minimum and maximum temperatures into degree days by six
-  standard methods (average, single and double triangle, single and double sine, and
-  Baskerville–Emin), with a horizontal or vertical cutoff at an optional upper threshold. It
+  species life stages. It implements six standard methods for degree-day calculations: average,
+  single and double triangle, single and double sine, and Baskerville–Emin, with a horizontal or
+  vertical cutoff at an optional upper threshold. It
   accumulates degree days across a season from a biofix, the date accumulation starts, for one
   cohort of a population or several. It works the same way on NumPy arrays and xarray objects,
   for a grid or a single point; dask-backed arrays stay lazy. gddkit provides degree-day
