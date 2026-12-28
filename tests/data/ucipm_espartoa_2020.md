@@ -7,7 +7,9 @@ one a new method is checked against first.
 
 The **Degree Day Validation Challenge**, UC ANR IGIS —
 `github.com/UCANR-IGIS/degree-day-challenge`, read 4 September 2026. MIT licensed, so the two files
-are vendored here with attribution rather than fetched at test time.
+are vendored here with attribution rather than fetched at test time. The license requires its
+notice to travel with copies; it is in `LICENSE-degree-day-challenge`, beside this file, copied
+unchanged from the challenge's `LICENSE`.
 
 Its purpose is exactly ours: *"Make sure your degree day formulas are working properly by taking
 the degree day validation challenge."* Implementations submit their results and are checked against
