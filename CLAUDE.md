@@ -3,7 +3,8 @@
 Guidance for Claude Code sessions working in this repository.
 
 The working agreements and writing style shared by every Goldenrod repository come first. Both are
-copies from `goldenrod-analytics/house-style`; change them there, not here.
+copies from Goldenrod's shared style repository, `goldenrod-analytics/house-style`, which is
+private; change them there, not here.
 
 @working_agreements.md
 @writing_style.md
@@ -27,8 +28,9 @@ says *what* the library must do and is the document to read first; `docs/design.
 `docs/future-work.md` holds what was deliberately deferred, and why. Design questions not settled in
 those go to the human rather than getting settled in code.
 
-Repository status and release timing are `docs/context/shared/packaging-handoff.md` §8's to state
-(`docs/shared-documents.md` says where that file lives); do not restate them here.
+**Release planning lives outside the repository.** Maintainers keep it in git-ignored notes under
+`docs/context/`. If that folder exists, read it before release work; if it does not, nothing in this
+repository depends on it.
 
 **The first release carries per-day calculation and season accumulation together**
 (`docs/requirements.md` §10.1). They are not split across two releases, so a change that finishes
@@ -132,9 +134,9 @@ calculation method, cutoff method, biofix rule. A second holds what turns develo
 stages — the per-stage requirements and the event thresholds. Neither is a bag of independently
 settable fields; each is validated on construction.
 
-**Two rather than one, because they change for different reasons.** The first consumer separates
-them deliberately: its trend model is fit against temperature rather than degree days precisely so
-that re-tuning phenology cannot silently invalidate it. Merging them here would ask that
+**Two rather than one, because they change for different reasons.** A consumer may deliberately
+fit other models against temperature rather than degree days, precisely so that re-tuning
+phenology cannot silently invalidate them. Merging the two objects here would ask such an
 application to undo a decision it made on purpose.
 
 **Bound, because the numbers are not independent.** The failure this prevents is real and already
@@ -220,7 +222,7 @@ These add to "Never commit secrets or client information" in `working_agreements
   `/audit-diff` and care are what cover them.
 - **No long-lived tokens.** Releasing to PyPI will use Trusted Publishing over OIDC. The Zenodo token
   that archives releases is the one deliberate exception, because Zenodo offers no equivalent. It
-  lives in GitHub's encrypted settings, never in a file (`packaging-handoff.md` §8).
+  lives in GitHub's encrypted settings, never in a file.
 - **Naming a pest and a region is fine**, as `working_agreements.md` says. Alfalfa weevil in New
   Mexico is published science, and that biology drives the design.
 
@@ -305,8 +307,9 @@ is in `working_agreements.md`. What follows is specific to this repository.
 - **A pull request is required. Approvals are not**, deliberately: the review gate here is the
   test-list conversation, which happens before code exists. Requiring a second human on a
   two-person repository would block on availability rather than improve review.
-- **No required status checks**, because there are no workflows yet. Add them to the protection
-  rule when CI exists, or the rule guards less than it appears to.
+- **Five status checks are required**, all from `.github/workflows/ci.yml`: `lint`,
+  `test (3.12)`, `test (3.13)`, `test (3.14)` and `sdist-roundtrip`. Rename a check and the rule
+  must be updated in the same change, or pull requests block on a check that never runs.
 - **Branches are not required to be up to date with `main`**, so a branch created before another
   pull request merged is not blocked. That rule costs a full cycle to discover and buys little at
   this traffic.
