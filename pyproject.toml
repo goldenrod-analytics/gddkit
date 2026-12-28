@@ -1,5 +1,4 @@
-# Package metadata and tooling config. The sibling repository's docs/context/packaging-handoff.md
-# owns the rules behind these choices for both packages; defer to it rather than re-deriving.
+# Package metadata and tooling config, kept consistent with the sibling package prism-climate.
 # Values marked "frozen" feed PyPI Trusted Publishing and must not change once the pending
 # publisher is configured.
 
@@ -14,7 +13,17 @@ description = "Growing degree day and phenology calculations for gridded and poi
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"                        # SPDX form (PEP 639); do NOT also add a License classifier
-authors = [{ name = "Melanie Kammerer", email = "melanie@goldenrodanalytics.com" }]
+# The same authors, in the same order, as CITATION.cff.
+authors = [
+  { name = "Joanna Bloese" },
+  { name = "Mark Marsalis" },
+  { name = "Melanie Kammerer" },
+  { name = "Tim Farkas" },
+]
+maintainers = [
+  { name = "Melanie Kammerer", email = "melanie@goldenrodanalytics.com" },
+  { name = "Tim Farkas", email = "tim@goldenrodanalytics.com" },
+]
 keywords = [
   "growing-degree-days",
   "degree-days",
