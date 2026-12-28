@@ -1,0 +1,63 @@
+# Runs on every push and pull request: lint and types, the test suite on every supported Python,
+# and the sdist round-trip. Modelled on prism-climate's ci.yml (packaging-handoff, the CI section).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # hatch-vcs needs full history + tags to compute the version
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync
+      - run: uv run pytest
+
+  # The sdist round-trip: build the source distribution, install it in a clean directory, and run
+  # the tests against the INSTALLED package, not the repository. This catches a file missing from
+  # the sdist (usually test data) that a normal test run would never notice.
+  sdist-roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Install from the sdist in a clean directory and test the installed package
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rt
+          tar -xf dist/*.tar.gz -C /tmp/rt --strip-components=1
+          cd /tmp/rt # deliberately NOT the repository root
+          uv venv
+          uv pip install . pytest hypothesis "dask[array]"
+          uv run --no-project python -c "from importlib.metadata import version; v = version('gddkit'); print('installed version', v); assert v and '+unknown' not in v, 'version fell back: the sdist lost its git metadata'"
+          uv run --no-project pytest
