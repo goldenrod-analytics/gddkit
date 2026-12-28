@@ -4,24 +4,29 @@ type: software
 title: gddkit
 version: 0.1.0
 abstract: >-
-  Growing degree day and phenology calculations for daily temperature data, on grids or at
-  points. It turns daily minimum and maximum temperatures into degree days, accumulates them
-  across a season, and advances a modelled population through its life stages, on NumPy
-  arrays and xarray objects alike.
+  gddkit is a Python library for calculating growing degree days and converting degree days into
+  species life stages. It turns daily minimum and maximum temperatures into degree days by six
+  standard methods (average, single and double triangle, single and double sine, and
+  Baskerville–Emin), with a horizontal or vertical cutoff at an optional upper threshold. It
+  accumulates degree days across a season from a biofix, the date accumulation starts, for one
+  cohort of a population or several. It works the same way on NumPy arrays and xarray objects,
+  for a grid or a single point; dask-backed arrays stay lazy. gddkit provides degree-day
+  calculations with methods checked against published references, but does not include verified
+  species-specific parameters.
 authors:
   - given-names: Joanna
     family-names: Bloese
-    affiliation: New Mexico State University
+    affiliation: "Agricultural Science Center, New Mexico State University, Los Lunas, NM 87031, USA"
     orcid: "https://orcid.org/0000-0002-0104-5687"
   - given-names: Mark
     family-names: Marsalis
-    affiliation: New Mexico State University
+    affiliation: "Agricultural Science Center, New Mexico State University, Los Lunas, NM 87031, USA"
     orcid: "https://orcid.org/0000-0001-8007-5464"
   - given-names: Melanie
     family-names: Kammerer
     affiliation: Goldenrod Analytics
     orcid: "https://orcid.org/0000-0002-0678-9087"
-  - given-names: Tim
+  - given-names: Timothy
     family-names: Farkas
     affiliation: Goldenrod Analytics
     orcid: "https://orcid.org/0000-0002-5342-0194"

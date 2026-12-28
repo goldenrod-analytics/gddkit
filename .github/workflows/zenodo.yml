@@ -36,7 +36,9 @@ jobs:
           token: ${{ secrets.ZENODO_TOKEN }}
           tag: ${{ github.event.release.tag_name }}
           prerelease: ${{ github.event.release.prerelease }}
-          acknowledgement: "USDA NIFA CPPM EIP Award 2024-70006-43539"
+          # Zenodo's notes field. The award text is copied exactly as given.
+          acknowledgement: >-
+            This work was supported by USDA NIFA CPPM EIP Award 2024-70006-43539.
 
   publish:
     if: github.event_name == 'workflow_dispatch'
