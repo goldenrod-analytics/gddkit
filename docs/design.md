@@ -527,10 +527,10 @@ that span when their first threshold happens to fall at a stage boundary, and le
 when it does not — so a caller transcribing a table will supply one name too few and will guess
 the missing one belongs on the end.
 
-A published alfalfa weevil model gives six requirements — egg 300, four instars at 71, 67, 66 and
-91, pupa 219 — accumulating from 1 January on a base of 48 °F. Those become boundaries at 300,
-371, 438, 504, 595 and 814, and seven names: the six from the table plus one for after pupation.
-Here the leading span is the egg stage, exactly as published.
+Take a made-up insect with six requirements — egg 200, four instars at 50, 50, 50 and 100, pupa
+150 — accumulating from a biofix. Those become boundaries at 200, 250, 300, 350, 450 and 600, and
+seven names: the six from the table plus one for after pupation. Here the leading span is the egg
+stage, because the table starts with it.
 
 Now take a caller who only models larvae and supplies the four instar requirements. Their first
 interval is not the first instar — it runs from the biofix to first hatch, and they have to call it
