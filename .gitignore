@@ -48,3 +48,6 @@ scripts/forbidden-terms.local
 # tests/data -- the cited reference fixtures. Those are the evidence that the
 # published-reference claim is checkable, so they must be committable.
 !tests/data/
+
+# A maintainer-only note on where the git-ignored docs/context/ notes live; kept local.
+docs/shared-documents.md

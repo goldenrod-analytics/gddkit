@@ -3,54 +3,12 @@
 Mistakes found in `prism-climate` during its first integration review (2026-09-02) that are not
 about PRISM. Each one is a shape of bug rather than a bug, and `gddkit` has the same shapes coming.
 
-They are recorded here because they were expensive to find and cheap to avoid. Two are concrete
-things to do now; the rest are things to notice while writing.
-
-When `CLAUDE.md` lands, the conventions below belong in it — this file is where they wait.
+They are recorded here because they were expensive to find and cheap to avoid. Each is a thing
+to notice while writing.
 
 ---
 
-## Do now
-
-### Ship `py.typed`
-
-`gddkit` annotates throughout and will run `mypy --strict` in CI. None of that reaches a consumer
-without the PEP 561 marker: a type checker treats every import from an installed package as `Any`,
-so a signature change cannot be caught downstream, and the types are maintained for nobody.
-
-The fix is an empty `src/gddkit/py.typed`. Hatchling includes non-Python files under a packaged
-directory by default, so no `pyproject.toml` change is needed — but **test that the marker is in
-the installed copy, not the repo**. A marker that exists in the source tree and does not ship is
-the failure that goes unnoticed, because everything looks right locally.
-
-This one bit twice next door: it also made accepting `datetime.date` pointless, since the whole
-reason for taking a `date` rather than a string is that a wrong one fails at type-check time.
-
-### Add a `.gitattributes`
-
-An editor on Windows can rewrite a whole file to CRLF, turning a three-line change into a
-three-hundred-line diff. In `prism-climate` a two-line wording fix arrived as 354 changed lines,
-and two files added the same week went in as CRLF while the rest of the repo was LF.
-
-It matters more than usual for these repos because the history is published unedited eventually: a
-reviewer reading it later cannot tell a real change from a line-ending rewrite, and there is no
-cleanup pass in between. `gddkit` has no `.gitattributes` and is currently all LF — which is the
-easiest possible moment to fix it.
-
-```
-* text=auto eol=lf
-
-*.png binary
-*.jpg binary
-*.zip binary
-*.pdf binary
-```
-
-Mark binaries explicitly: image files contain `\r` bytes as data, and git must not translate them.
-
----
-
-## Notice while writing
+## The pitfalls
 
 ### Never report "unknown" as a definite answer
 
@@ -123,4 +81,5 @@ is "the same", it is not a test yet.
 
 ## Where these came from
 
-`prism-climate` PRs #5, #8, #11, #12, #13, #14 and #15, and the review comments on its #4.
+Pull requests #5, #8, #11, #12, #13, #14 and #15 in [`prism-climate`](https://github.com/goldenrod-analytics/prism-climate), and the review
+comments on its #4.

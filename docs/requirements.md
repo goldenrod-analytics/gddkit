@@ -1,8 +1,7 @@
 # gddkit — Requirements
 
 **Status:** Approved, and implemented: the library that meets it merged on 2026-12-17 (#10, #11).
-This is the unified requirements document; it supersedes both handoff notes, which are kept out of
-the repository. A change to what the library must do starts here.
+This is the requirements document. A change to what the library must do starts here.
 **Last updated:** 2026-12-17
 
 This document says what `gddkit` must do and what it must never do. `CLAUDE.md`
@@ -92,7 +91,7 @@ names: the second curve is fitted from today's maximum down to tomorrow's
 minimum. `gddkit` works on whole series, so the value is in hand, and the
 library supports these methods. A caller computing only the newest observed day
 has no successor to supply and should choose from the single-curve family — that
-is a caller's decision, and the alfalfa weevil application has made it that way.
+is a caller's decision.
 
 The last element of a series emits `NaN`. It must never fall back silently to
 the single-curve variant.
@@ -408,11 +407,11 @@ rule. The other holds what turns development into life stages — the per-stage
 requirements, the event thresholds, and a source citation. Fitted values are
 unreachable except through them.
 
-**Two rather than one, because they change for different reasons.** The first
-consumer separates them deliberately, and its `params.py` records why: its trend
-model is fit against temperature rather than degree days *precisely so that
-re-tuning phenology cannot silently invalidate it*. Merging them here would ask
-that application to undo a decision it made on purpose.
+**Two rather than one, because they change for different reasons.** A consumer
+may deliberately fit other models against temperature rather than degree days,
+*precisely so that re-tuning phenology cannot silently invalidate them*. Merging
+the two objects here would ask such an application to undo a decision it made on
+purpose.
 
 **Bound, because the numbers are not independent.** Event thresholds mean
 nothing apart from the base temperature, method and cutoff that produced them.
@@ -498,7 +497,7 @@ inputs; if it is absent, or if the two disagree, **raise**. Accept the
 CF-conventional spellings case-insensitively.
 
 Silently mixing Celsius and Fahrenheit is the most likely way this library
-produces confidently wrong numbers in a client deliverable. It is a correctness
+produces confidently wrong numbers in a result someone acts on. It is a correctness
 feature, not a convenience.
 
 **The day definition is enforced the same way.** A sum accumulated over days
@@ -678,13 +677,12 @@ did.
 
 ## 10. Packaging And Release
 
-**Repository status and release timing are
-`docs/context/shared/packaging-handoff.md` §8's to state**, for both packages,
-and are not restated here.
-
-Packaging is hatchling with hatch-vcs, a src layout, Apache-2.0, and — when
-publishing does begin — Trusted Publishing through OIDC rather than a stored
+**Releases are archived on Zenodo, and PyPI comes later.** Each GitHub release
+is archived on Zenodo with its own DOI, built from `CITATION.cff`. Publishing to
+PyPI will follow, through Trusted Publishing over OIDC rather than a stored
 token.
+
+Packaging is hatchling with hatch-vcs, a src layout, and Apache-2.0.
 
 **A change that can alter numerical output is never a patch release.** In
 scientific code a patch release is the one people apply without reading, and a
@@ -695,8 +693,7 @@ used by a real consumer before it is frozen.
 
 **Per-day calculation and season accumulation ship in one release.** They are
 not split across two, so a change that finishes one half and not the other is
-not shippable on its own. The August handoff assumed the opposite ordering; that
-predates §4.1, and §4.5 means a release without the engine would omit the
+not shippable on its own: a release without the engine (§4.5) would omit the
 entry point most callers use.
 
 ---
@@ -717,8 +714,8 @@ entry point most callers use.
   `ddrp_v3`. Read 2026-09-03 for the stage-advance comparison, which the paper
   above does not state. `DDRP_v2_funcs.R` line 656 and `DDRP_v3_funcs.R` line
   680.
-- UC IPM. Degree-day calculation methods and cutoffs. To be read directly before
-  §3.2 is implemented.
+- UC IPM. Degree-day calculation methods and cutoffs. Read for §3.2; what it
+  says is recorded in `tests/data/method_definitions_read.md`.
 - USpest.org (Oregon State IPPC). Degree-day calculation methods.
   `uspest.org/CalcMethods.html`, read 2026-09-03. Cutoff definitions and the
   attribution of the sine methods; a restatement rather than a primary source.

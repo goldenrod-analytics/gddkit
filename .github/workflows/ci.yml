@@ -1,5 +1,5 @@
 # Runs on every push and pull request: lint and types, the test suite on every supported Python,
-# and the sdist round-trip. Modelled on prism-climate's ci.yml (packaging-handoff, the CI section).
+# and the sdist round-trip. Modelled on prism-climate's ci.yml, so both packages check the same things.
 name: ci
 
 on:
